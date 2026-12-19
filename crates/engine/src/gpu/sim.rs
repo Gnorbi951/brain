@@ -19,6 +19,7 @@
 
 use crate::build::{Network, NeuronId};
 use crate::gpu::{Gpu, chunk_rows};
+use crate::neuron::NeuronModel;
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 
@@ -151,7 +152,10 @@ struct Globals {
 struct Quad([u32; 4]);
 
 struct GroupGpu {
+    start: u32,
     len: u32,
+    rates: wgpu::Buffer,
+    init_rates: Vec<f32>,
     pipeline: wgpu::ComputePipeline,
     bind: wgpu::BindGroup,
     state: wgpu::Buffer,
@@ -164,6 +168,8 @@ pub struct Sim {
     step: u64,
     n_pops: u16,
     pop_ranges: Vec<(u32, u32)>,
+    pops: Vec<(String, &'static dyn NeuronModel, usize)>, // name, model, group index
+    dt_ms: f64,
     globals: Globals,
     max_rec_per_step: u32,
     probe_vars: Vec<&'static [&'static str]>,
@@ -407,14 +413,29 @@ impl Sim {
                 g.init_state.len() as u64 * 4,
             )?;
             let state = init(bytemuck::cast_slice(&g.init_state), storage);
-            let rates = empty(16, storage);
+            // Spike probability per step for rate-driven sources (initial `rate_hz`), zeros otherwise.
+            let mut init_rates = vec![0f32; g.len as usize];
+            for p in net
+                .pops
+                .iter()
+                .filter(|p| p.model.rate_driven() && p.model.name() == g.model.name())
+            {
+                let prob =
+                    spike_probability(p.params.get("rate_hz").copied().unwrap_or(0.0), net.dt_ms);
+                init_rates[(p.start - g.start) as usize..(p.start - g.start + p.n) as usize]
+                    .fill(prob);
+            }
+            let rates = init(bytemuck::cast_slice(&init_rates), storage);
             let params_buf = init(bytemuck::cast_slice(&params), storage);
             let quad = Quad([g.start, g.len, stride as u32, 0]);
             let uniform = init(bytemuck::bytes_of(&quad), wgpu::BufferUsages::UNIFORM);
             groups.push(GroupGpu {
+                start: g.start,
                 len: g.len,
+                init_rates,
                 pipeline: pipeline(g.model.wgsl().unwrap_or_default(), "update", &model_layout),
                 bind: bind(&model_layout, &[&params_buf, &state, &rates, &uniform]),
+                rates,
                 state,
                 init: g.init_state.clone(),
             });
@@ -473,6 +494,21 @@ impl Sim {
             step: 0,
             n_pops,
             pop_ranges: net.pops.iter().map(|p| (p.start, p.n)).collect(),
+            pops: net
+                .pops
+                .iter()
+                .map(|p| {
+                    (
+                        p.name.clone(),
+                        p.model,
+                        net.groups
+                            .iter()
+                            .position(|g| g.model.name() == p.model.name())
+                            .unwrap_or(0),
+                    )
+                })
+                .collect(),
+            dt_ms: net.dt_ms,
             globals,
             max_rec_per_step: opts.max_rec_spikes_per_step,
             probe_vars,
@@ -612,6 +648,9 @@ impl Sim {
             self.gpu
                 .queue
                 .write_buffer(&g.state, 0, bytemuck::cast_slice(&g.init));
+            self.gpu
+                .queue
+                .write_buffer(&g.rates, 0, bytemuck::cast_slice(&g.init_rates));
         }
         let mut enc = self.gpu.device.create_command_encoder(&Default::default());
         enc.clear_buffer(&self.ring, 0, None);
@@ -624,7 +663,46 @@ impl Sim {
         self.step
     }
 
+    /// Sets the firing rates (Hz) of a Poisson source population from the next step on. `+inf` means a
+    /// spike every step.
+    pub fn set_rates(&mut self, pop: u16, rates_hz: &[f32]) -> anyhow::Result<()> {
+        let (name, model, gi) = self
+            .pops
+            .get(pop as usize)
+            .ok_or_else(|| anyhow::anyhow!("no population {pop}"))?;
+        anyhow::ensure!(
+            model.rate_driven(),
+            "population {name} is not a Poisson source"
+        );
+        let (start, n) = self.pop_ranges[pop as usize];
+        anyhow::ensure!(
+            rates_hz.len() == n as usize,
+            "population {name} has {n} neurons, got {} rates",
+            rates_hz.len()
+        );
+        anyhow::ensure!(
+            rates_hz.iter().all(|r| *r >= 0.0),
+            "rates for {name} must be ≥ 0 (no NaN)"
+        );
+        let probs: Vec<f32> = rates_hz
+            .iter()
+            .map(|&r| spike_probability(r as f64, self.dt_ms))
+            .collect();
+        let g = &self.groups[*gi];
+        self.gpu.queue.write_buffer(
+            &g.rates,
+            (start - g.start) as u64 * 4,
+            bytemuck::cast_slice(&probs),
+        );
+        Ok(())
+    }
+
     pub fn adapter_name(&self) -> &str {
         &self.gpu.adapter_name
     }
+}
+
+/// Probability of at least one spike in a step of `dt_ms` at `rate_hz` (1 for an infinite rate).
+fn spike_probability(rate_hz: f64, dt_ms: f64) -> f32 {
+    (1.0 - (-rate_hz * dt_ms / 1000.0).exp()) as f32
 }

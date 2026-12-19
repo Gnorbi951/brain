@@ -179,3 +179,19 @@ ampa = 1.0
     }
     s
 }
+
+/// A Poisson source population; `params` goes inside the params table, e.g. `"rate_hz = 20.0"`.
+pub fn poisson(name: &str, n: u32, params: &str) -> String {
+    format!(
+        r#"
+[[population]]
+name = "{name}"
+model = "poisson"
+source = "test"
+status = "assumption"
+n = {n}
+represents = {n}
+params = {{ {params} }}
+"#
+    )
+}

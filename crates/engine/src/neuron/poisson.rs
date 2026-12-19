@@ -37,6 +37,9 @@ impl NeuronModel for Poisson {
         0
     }
     fn wgsl(&self) -> Option<&'static str> {
-        None
+        Some(include_str!("../shaders/poisson.wgsl"))
+    }
+    fn rate_driven(&self) -> bool {
+        true
     }
 }

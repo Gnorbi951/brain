@@ -37,6 +37,10 @@ pub trait NeuronModel: Sync {
     fn block_len(&self) -> usize;
     /// WGSL source of the update kernel (entry point `update`), or `None` while the model has no kernel.
     fn wgsl(&self) -> Option<&'static str>;
+    /// True for spike sources whose rates are set from the CPU ([`crate::Sim::set_rates`]).
+    fn rate_driven(&self) -> bool {
+        false
+    }
 }
 
 /// The model registered under `name`.

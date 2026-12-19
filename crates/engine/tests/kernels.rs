@@ -348,3 +348,61 @@ fn model_without_kernel_is_rejected() {
         .to_string();
     assert!(e.contains("no GPU kernel"), "{e}");
 }
+
+use brain_engine::testing::poisson;
+
+#[test]
+fn poisson_source_rate_statistics() {
+    let n = net(&model(10, &[poisson("P", 1000, "rate_hz = 20.0")]));
+    let r = Sim::new(&n, SimOptions::default())
+        .unwrap()
+        .run(10_000)
+        .unwrap();
+    let total: u64 = r.pop_counts.iter().map(|&c| c as u64).sum();
+    assert!((total as i64 - 20_000).abs() < 566, "{total}");
+}
+
+#[test]
+fn forced_spike_reaches_target_on_time() {
+    let n = net(&model(
+        11,
+        &[
+            poisson("P", 1, ""),
+            lif("T", 1, "", "").replace("V_th = -50.0", "V_th = 50.0"),
+            proj(
+                "P",
+                "T",
+                "exc",
+                "{ kind = \"fixed_indegree\", k = 1 }",
+                "{ mean = 100.0, sd = 0.0 }",
+                D10,
+            ),
+        ],
+    ));
+    let p = n.pop_index("P").unwrap();
+    let mut sim = Sim::new(&n, opts(SpikeRecord::All, vec![id(&n, "T", 0)])).unwrap();
+    sim.set_rates(p, &[f32::INFINITY]).unwrap();
+    let first = sim.run(1).unwrap();
+    sim.set_rates(p, &[0.0]).unwrap();
+    let rest = sim.run(30).unwrap();
+    assert_eq!(first.spikes.len(), 1);
+    assert_eq!(first.spikes[0].step, 0);
+    assert!(rest.spikes.is_empty());
+    let i_ex = rest.probe(0, "I_ex"); // rest starts at step 1
+    assert_eq!(i_ex[8], 0.0);
+    assert_eq!(i_ex[9], 100.0, "arrives at step 10 = delay");
+}
+
+#[test]
+fn set_rates_rejects_bad_input() {
+    let n = net(&model(12, &[poisson("P", 3, ""), lif("L", 2, "", "")]));
+    let mut sim = Sim::new(&n, SimOptions::default()).unwrap();
+    assert!(sim.set_rates(0, &[1.0, 2.0]).is_err(), "wrong length");
+    assert!(sim.set_rates(0, &[1.0, f32::NAN, 2.0]).is_err(), "NaN");
+    assert!(sim.set_rates(0, &[1.0, -1.0, 2.0]).is_err(), "negative");
+    assert!(
+        sim.set_rates(1, &[1.0, 2.0]).is_err(),
+        "not a Poisson source"
+    );
+    assert!(sim.set_rates(0, &[0.0, 5.0, f32::INFINITY]).is_ok());
+}

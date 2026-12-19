@@ -172,6 +172,24 @@ transmitter = "glutamate"
 source = "test"
 status = "assumption"
 ampa = 1.0
+
+[receptor_mix.nmda]
+transmitter = "glutamate"
+source = "test"
+status = "assumption"
+nmda = 1.0
+
+[receptor_mix.gaba_a]
+transmitter = "gaba"
+source = "test"
+status = "assumption"
+gaba_a = 1.0
+
+[receptor_mix.gaba_b]
+transmitter = "gaba"
+source = "test"
+status = "assumption"
+gaba_b = 1.0
 "#
     );
     for p in parts {
@@ -194,4 +212,37 @@ represents = {n}
 params = {{ {params} }}
 "#
     )
+}
+
+/// Evaluates the AdEx kernel's own `mg_block` WGSL function on the GPU for each voltage (mV).
+pub fn mg_block_gpu(v_mv: &[f32], mg_mm: f32) -> anyhow::Result<Vec<f32>> {
+    let adex = include_str!("shaders/adex.wgsl");
+    let start = adex
+        .find("fn mg_block")
+        .expect("adex.wgsl defines mg_block");
+    let end = start
+        + adex[start..]
+            .find("\n}\n")
+            .expect("mg_block ends with a closing brace")
+        + 3;
+    let src = format!(
+        "{}\n{}",
+        &adex[start..end],
+        r#"
+@group(0) @binding(0) var<uniform> u: vec4<f32>;
+@group(0) @binding(1) var<storage, read> v: array<f32>;
+@group(0) @binding(2) var<storage, read_write> out: array<f32>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x < arrayLength(&v)) {
+        out[id.x] = mg_block(v[id.x], u.x);
+    }
+}
+"#
+    );
+    let u = [mg_mm.to_bits(), 0, 0, 0];
+    let v: Vec<u32> = v_mv.iter().map(|x| x.to_bits()).collect();
+    let out = run_kernel(&src, &u, &[&v], v_mv.len(), v_mv.len() as u32)?;
+    Ok(out.into_iter().map(f32::from_bits).collect())
 }

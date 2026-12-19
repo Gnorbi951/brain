@@ -70,13 +70,65 @@ impl NeuronModel for Adex {
         s[0] = p["E_L"];
         s
     }
-    fn param_block(&self, _: &BTreeMap<String, f64>, _: f64) -> Vec<f32> {
-        Vec::new()
+    /// Layout documented at the top of `adex.wgsl`. Rates are pre-multiplied by dt; `f` normalises the
+    /// dual-exponential receptors so a weight of w nS gives a peak conductance of w nS.
+    fn param_block(&self, p: &BTreeMap<String, f64>, dt: f64) -> Vec<f32> {
+        let r = |k: &str| dt / p[k];
+        [
+            dt / p["C_m"],
+            p["g_L"],
+            p["E_L"],
+            p["V_T"],
+            p["Delta_T"],
+            p["V_reset"],
+            p["V_peak"],
+            (p["t_ref"] / dt).round(),
+            p["a"],
+            p["b"],
+            r("tau_w"),
+            p["I_e"],
+            p["E_ampa"],
+            r("tau_ampa"),
+            p["E_nmda"],
+            r("tau_nmda_rise"),
+            r("tau_nmda_decay"),
+            p["mg_mM"],
+            peak_norm(p["tau_nmda_rise"], p["tau_nmda_decay"]),
+            p["E_gaba_a"],
+            r("tau_gaba_a"),
+            p["E_gaba_b"],
+            r("tau_gaba_b_rise"),
+            r("tau_gaba_b_decay"),
+            peak_norm(p["tau_gaba_b_rise"], p["tau_gaba_b_decay"]),
+        ]
+        .map(|x| x as f32)
+        .to_vec()
     }
     fn block_len(&self) -> usize {
-        0
+        25
     }
     fn wgsl(&self) -> Option<&'static str> {
-        None
+        Some(include_str!("../shaders/adex.wgsl"))
+    }
+}
+
+/// 1 / peak of g(t) = τr/(τr−τd)·(e^(−t/τr) − e^(−t/τd)), the response of dg/dt = (h−g)/τd, dh/dt = −h/τr
+/// to a unit jump in h; the peak is at t* = τr·τd·ln(τd/τr)/(τd−τr).
+fn peak_norm(tr: f64, td: f64) -> f64 {
+    let tp = tr * td * (td / tr).ln() / (td - tr);
+    1.0 / (tr / (tr - td) * ((-tp / tr).exp() - (-tp / td).exp()))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn peak_norm_gives_unit_peak() {
+        let (tr, td) = (2.0, 100.0);
+        let f = super::peak_norm(tr, td);
+        let peak = (0..100_000)
+            .map(|i| i as f64 * 0.001)
+            .map(|t| f * tr / (tr - td) * ((-t / tr).exp() - (-t / td).exp()))
+            .fold(0.0, f64::max);
+        assert!((peak - 1.0).abs() < 1e-9, "{peak}");
     }
 }

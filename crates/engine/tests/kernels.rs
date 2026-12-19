@@ -19,7 +19,7 @@ fn philox_gpu_matches_cpu() {
 }
 
 use brain_engine::fixed::to_fixed;
-use brain_engine::testing::{adex, lif, model, proj};
+use brain_engine::testing::{lif, model, proj};
 use brain_engine::{
     BatchResult, Network, NeuronId, RecordSpec, Sim, SimOptions, SpikeRecord, build, parse_model,
 };
@@ -337,16 +337,6 @@ fn reports_buffer_limit() {
     };
     let e = Sim::new(&n, o).err().expect("should not fit").to_string();
     assert!(e.contains("max_storage_buffer_binding_size"), "{e}");
-}
-
-#[test]
-fn model_without_kernel_is_rejected() {
-    let n = net(&model(9, &[adex("A", 3, "")]));
-    let e = Sim::new(&n, SimOptions::default())
-        .err()
-        .expect("adex has no kernel yet")
-        .to_string();
-    assert!(e.contains("no GPU kernel"), "{e}");
 }
 
 use brain_engine::testing::poisson;

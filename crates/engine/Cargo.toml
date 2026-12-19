@@ -1,0 +1,10 @@
+[package]
+name = "brain_engine"
+version = "0.1.0"
+description = "GPU spiking neural network engine for the brain simulator"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true

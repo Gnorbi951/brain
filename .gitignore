@@ -2,3 +2,5 @@
 prototype/brain-explorer/downloads/
 prototype/brain-explorer/data/
 __pycache__/
+target/
+validation/.venv/

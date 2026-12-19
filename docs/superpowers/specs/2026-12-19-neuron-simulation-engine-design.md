@@ -1,6 +1,6 @@
 # Brain simulator: spiking engine, visual-pathway proof of concept, and the road to scale
 
-Date: 2026-12-19. Status: draft, awaiting the owner's approval.
+Date: 2026-12-19. Status: approved 2026-12-19.
 
 ## 1. Why this exists
 

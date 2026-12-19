@@ -49,4 +49,33 @@ impl NeuronModel for Lif {
     fn default_state(&self, p: &BTreeMap<String, f64>) -> Vec<f64> {
         vec![p["E_L"], 0.0, 0.0, 0.0]
     }
+    /// Exact-integration propagators (Rotter & Diesmann 1999), then E_L, V_th, V_reset, refractory steps, I_e.
+    fn param_block(&self, p: &BTreeMap<String, f64>, dt: f64) -> Vec<f32> {
+        let (c, tm) = (p["C_m"], p["tau_m"]);
+        let p22 = (-dt / tm).exp();
+        let p11 = |ts: f64| (-dt / ts).exp();
+        let p21 = |ts: f64| tm * ts / (c * (ts - tm)) * (p11(ts) - p22);
+        let (te, ti) = (p["tau_syn_ex"], p["tau_syn_in"]);
+        [
+            p22,
+            p11(te),
+            p11(ti),
+            p21(te),
+            p21(ti),
+            tm / c * (1.0 - p22),
+            p["E_L"],
+            p["V_th"],
+            p["V_reset"],
+            (p["t_ref"] / dt).round(),
+            p["I_e"],
+        ]
+        .map(|x| x as f32)
+        .to_vec()
+    }
+    fn block_len(&self) -> usize {
+        11
+    }
+    fn wgsl(&self) -> Option<&'static str> {
+        Some(include_str!("../shaders/lif.wgsl"))
+    }
 }

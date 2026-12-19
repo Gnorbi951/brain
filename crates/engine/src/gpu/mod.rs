@@ -1,5 +1,7 @@
 //! GPU access through wgpu, and splitting synapse rows into buffer-sized chunks.
 
+pub mod sim;
+
 /// A GPU device with the adapter's own limits.
 pub struct Gpu {
     pub device: wgpu::Device,
@@ -39,24 +41,49 @@ impl Gpu {
 
     /// Copies `size` bytes of `buffer` (which needs `COPY_SRC`) back to the CPU, waiting for the GPU.
     pub fn read(&self, buffer: &wgpu::Buffer, size: u64) -> anyhow::Result<Vec<u8>> {
-        let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("readback"),
-            size,
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let mut enc = self.device.create_command_encoder(&Default::default());
-        enc.copy_buffer_to_buffer(buffer, 0, &staging, 0, size);
+        let enc = self.device.create_command_encoder(&Default::default());
+        Ok(self.read_after(enc, &[(buffer, size)])?.remove(0))
+    }
+
+    /// Submits `enc` followed by copies of the given buffer prefixes, then waits once and returns their bytes.
+    pub fn read_after(
+        &self,
+        mut enc: wgpu::CommandEncoder,
+        bufs: &[(&wgpu::Buffer, u64)],
+    ) -> anyhow::Result<Vec<Vec<u8>>> {
+        let staging: Vec<wgpu::Buffer> = bufs
+            .iter()
+            .map(|(b, size)| {
+                let s = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("readback"),
+                    size: (*size).max(4),
+                    usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                if *size > 0 {
+                    enc.copy_buffer_to_buffer(b, 0, &s, 0, *size);
+                }
+                s
+            })
+            .collect();
         self.queue.submit([enc.finish()]);
         let (tx, rx) = std::sync::mpsc::channel();
-        staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
+        for s in &staging {
+            let tx = tx.clone();
+            s.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+                let _ = tx.send(r);
+            });
+        }
         self.device.poll(wgpu::PollType::wait_indefinitely())?;
-        rx.recv()??;
-        let bytes = staging.slice(..).get_mapped_range()?.to_vec();
-        staging.unmap();
-        Ok(bytes)
+        for _ in &staging {
+            rx.recv()??;
+        }
+        let mut out = Vec::new();
+        for (s, (_, size)) in staging.iter().zip(bufs) {
+            out.push(s.slice(..).get_mapped_range()?[..*size as usize].to_vec());
+            s.unmap();
+        }
+        Ok(out)
     }
 }
 

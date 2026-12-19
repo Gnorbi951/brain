@@ -70,4 +70,13 @@ impl NeuronModel for Adex {
         s[0] = p["E_L"];
         s
     }
+    fn param_block(&self, _: &BTreeMap<String, f64>, _: f64) -> Vec<f32> {
+        Vec::new()
+    }
+    fn block_len(&self) -> usize {
+        0
+    }
+    fn wgsl(&self) -> Option<&'static str> {
+        None
+    }
 }

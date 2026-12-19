@@ -412,92 +412,10 @@ pub fn unpack_syn(s: [u32; 2]) -> (u32, f32, u32, u32) {
 pub(crate) mod tests {
     use super::*;
     use crate::model::parse_model;
+    use crate::testing::{adex, model, proj};
 
-    pub(crate) fn lif_pop(name: &str, n: u32, extra: &str) -> String {
-        format!(
-            r#"
-[[population]]
-name = "{name}"
-model = "lif"
-source = "test"
-status = "assumption"
-n = {n}
-represents = {n}
-params = {{ tau_m = 10.0, C_m = 250.0, E_L = -65.0, V_th = -50.0, V_reset = -65.0, t_ref = 2.0, tau_syn_ex = 0.5, tau_syn_in = 0.5 }}
-{extra}
-"#
-        )
-    }
-
-    pub(crate) fn adex_pop(name: &str, n: u32) -> String {
-        format!(
-            r#"
-[[population]]
-name = "{name}"
-model = "adex"
-source = "test"
-status = "assumption"
-n = {n}
-represents = {n}
-params = {{ C_m = 281.0, g_L = 30.0, E_L = -70.6, V_T = -50.4, Delta_T = 2.0, V_reset = -70.6, V_peak = -40.4, t_ref = 0.0, a = 4.0, b = 80.5, tau_w = 144.0, E_ampa = 0.0, tau_ampa = 2.0, E_nmda = 0.0, tau_nmda_rise = 2.0, tau_nmda_decay = 100.0, E_gaba_a = -70.0, tau_gaba_a = 5.0, E_gaba_b = -95.0, tau_gaba_b_rise = 50.0, tau_gaba_b_decay = 200.0 }}
-"#
-        )
-    }
-
-    pub(crate) fn proj(
-        from: &str,
-        to: &str,
-        mix: &str,
-        rule: &str,
-        weight: &str,
-        delay: &str,
-    ) -> String {
-        format!(
-            r#"
-[[projection]]
-from = "{from}"
-to = "{to}"
-mix = "{mix}"
-source = "test"
-status = "assumption"
-rule = {rule}
-weight = {weight}
-delay_ms = {delay}
-"#
-        )
-    }
-
-    pub(crate) fn model(seed: u64, parts: &[String]) -> String {
-        let mut s = format!(
-            r#"
-[model]
-name = "t"
-dt_ms = 0.1
-seed = {seed}
-
-[receptor_mix.exc]
-transmitter = "glutamate"
-source = "test"
-status = "assumption"
-ex = 1.0
-
-[receptor_mix.inh]
-transmitter = "gaba"
-source = "test"
-status = "assumption"
-in = 1.0
-
-[receptor_mix.ampa]
-transmitter = "glutamate"
-source = "test"
-status = "assumption"
-ampa = 1.0
-"#
-        );
-        for p in parts {
-            s.push_str(p);
-        }
-        s
+    fn lif_pop(name: &str, n: u32, extra: &str) -> String {
+        crate::testing::lif(name, n, "", extra)
     }
 
     pub(crate) fn build_text(text: &str) -> anyhow::Result<Network> {
@@ -777,7 +695,7 @@ ampa = 1.0
     fn populations_of_one_model_are_contiguous() {
         let net = build_text(&model(
             10,
-            &[lif_pop("A", 10, ""), adex_pop("B", 5), lif_pop("C", 7, "")],
+            &[lif_pop("A", 10, ""), adex("B", 5, ""), lif_pop("C", 7, "")],
         ))
         .unwrap();
         let start = |n: &str| net.pops[net.pop_index(n).unwrap() as usize].start;

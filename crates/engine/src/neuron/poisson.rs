@@ -30,4 +30,13 @@ impl NeuronModel for Poisson {
     fn default_state(&self, _: &BTreeMap<String, f64>) -> Vec<f64> {
         Vec::new()
     }
+    fn param_block(&self, _: &BTreeMap<String, f64>, _: f64) -> Vec<f32> {
+        Vec::new()
+    }
+    fn block_len(&self) -> usize {
+        0
+    }
+    fn wgsl(&self) -> Option<&'static str> {
+        None
+    }
 }

@@ -32,6 +32,11 @@ pub trait NeuronModel: Sync {
     fn check(&self, p: &BTreeMap<String, f64>) -> Vec<String>;
     /// Initial value of each state variable before `init` overrides: `V_m = E_L`, everything else 0.
     fn default_state(&self, p: &BTreeMap<String, f64>) -> Vec<f64>;
+    /// The population's parameter block for the GPU kernel (`block_len()` floats).
+    fn param_block(&self, p: &BTreeMap<String, f64>, dt_ms: f64) -> Vec<f32>;
+    fn block_len(&self) -> usize;
+    /// WGSL source of the update kernel (entry point `update`), or `None` while the model has no kernel.
+    fn wgsl(&self) -> Option<&'static str>;
 }
 
 /// The model registered under `name`.

@@ -2,9 +2,12 @@
 
 pub mod build;
 pub mod fixed;
+pub mod gpu;
 pub mod model;
 pub mod neuron;
 pub mod philox;
+#[doc(hidden)]
+pub mod testing;
 
 pub use build::{Network, NeuronId, build};
 pub use model::{Model, Provenance, Status, load_model, parse_model};

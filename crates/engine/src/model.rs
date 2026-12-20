@@ -13,6 +13,11 @@
 //!   synaptic weight, for example `ampa = 1.0, nmda = 0.3`.
 //! - A **rule** is `{ kind = "pairwise", p }`, `{ kind = "fixed_indegree", k }` (drawn with replacement) or
 //!   `{ kind = "fixed_total", p }` (Potjans & Diesmann 2014: K = ln(1−p) / ln(1 − 1/(N_pre·N_post)) pairs).
+//! - A population may have `retinotopy = { az_deg = [lo, hi], el_deg = [lo, hi] }`: its neurons get visual-field
+//!   positions (degrees; positive azimuth = right visual field) on a jittered grid over that patch.
+//! - A `fixed_indegree` projection between two retinotopic populations may add `retinotopic = { sigma_deg }`:
+//!   each target draws its sources around its own position with a 2D Gaussian of that width.
+//! - `delay_ms` may instead be `{ path_mm, velocity_m_per_s, sd_rel }`: mean = path / velocity, sd = sd_rel·mean.
 //!
 //! # Provenance
 //!
@@ -70,6 +75,14 @@ pub struct Background {
     pub receptor: usize,
 }
 
+/// A rectangle of the visual field in degrees.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Patch {
+    pub az_deg: [f64; 2],
+    pub el_deg: [f64; 2],
+}
+
 #[derive(Clone)]
 pub struct PopulationSpec {
     pub name: String,
@@ -80,6 +93,7 @@ pub struct PopulationSpec {
     pub params: BTreeMap<String, f64>,
     pub init: BTreeMap<String, Dist>,
     pub background: Option<Background>,
+    pub retinotopy: Option<Patch>,
 }
 
 #[derive(Clone)]
@@ -91,6 +105,7 @@ pub struct ProjectionSpec {
     pub allow_self: bool,
     pub weight: Dist,
     pub delay_ms: Dist,
+    pub retinotopic_sigma_deg: Option<f64>,
 }
 
 /// A named receptor mix: the transmitter and the fraction of each synaptic weight given to each receptor.
@@ -211,6 +226,7 @@ struct RawPop {
     #[serde(default)]
     init: BTreeMap<String, RawDist>,
     background: Option<RawBackground>,
+    retinotopy: Option<Patch>,
     source: Option<String>,
     status: Option<String>,
     note: Option<String>,
@@ -224,6 +240,32 @@ struct RawDist {
     #[serde(default)]
     sd: f64,
     unit: Option<String>,
+    source: Option<String>,
+    status: Option<String>,
+    note: Option<String>,
+}
+
+/// `{ mean, sd }` or `{ path_mm, velocity_m_per_s, sd_rel }`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct RawDelay {
+    mean: Option<f64>,
+    sd: Option<f64>,
+    path_mm: Option<f64>,
+    velocity_m_per_s: Option<f64>,
+    sd_rel: Option<f64>,
+    unit: Option<String>,
+    source: Option<String>,
+    status: Option<String>,
+    note: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct RawRetinotopic {
+    sigma_deg: f64,
     source: Option<String>,
     status: Option<String>,
     note: Option<String>,
@@ -267,7 +309,8 @@ struct RawProj {
     #[serde(default)]
     allow_self: bool,
     weight: RawDist,
-    delay_ms: RawDist,
+    delay_ms: RawDelay,
+    retinotopic: Option<RawRetinotopic>,
     source: Option<String>,
     status: Option<String>,
     note: Option<String>,
@@ -612,6 +655,14 @@ fn parse_population(
         })
     });
 
+    if let Some(r) = rp.retinotopy
+        && !(r.az_deg[0] < r.az_deg[1] && r.el_deg[0] < r.el_deg[1])
+    {
+        errs.push(format!(
+            "{path}.retinotopy: each range must be [low, high] with low < high"
+        ));
+    }
+
     (errs.len() == n_errs).then(|| PopulationSpec {
         name: rp.name.clone(),
         model,
@@ -621,6 +672,7 @@ fn parse_population(
         params,
         init,
         background,
+        retinotopy: rp.retinotopy,
     })
 }
 
@@ -641,9 +693,10 @@ fn parse_projection(
         errs.push(format!("{path}: unknown population \"{missing}\""));
         return None;
     };
-    let (Some(_), Some(target)) = (&pops[from].1, &pops[to].1) else {
+    let (Some(source), Some(target)) = (&pops[from].1, &pops[to].1) else {
         return None;
     };
+    let both_retinotopic = source.retinotopy.is_some() && target.retinotopy.is_some();
     let target = target.model;
     if target.receptors().is_empty() {
         errs.push(format!(
@@ -716,10 +769,38 @@ fn parse_projection(
     }
     let d = &rp.delay_ms;
     check_unit(&format!("{path}.delay_ms"), d.unit.as_deref(), "ms", errs);
-    if !(d.mean > 0.0 && d.mean <= 409.5) || d.sd < 0.0 {
+    let (mean, sd) = match (d.mean, d.path_mm, d.velocity_m_per_s) {
+        (Some(mean), None, None) if d.sd_rel.is_none() => (mean, d.sd.unwrap_or(0.0)),
+        (None, Some(mm), Some(v)) if d.sd.is_none() && v > 0.0 => {
+            let mean = mm / v; // mm / (m/s) = ms
+            (mean, d.sd_rel.unwrap_or(0.0) * mean)
+        }
+        _ => {
+            errs.push(format!(
+                "{path}.delay_ms: give {{ mean, sd }} or {{ path_mm, velocity_m_per_s > 0, sd_rel }}"
+            ));
+            (1.0, 0.0)
+        }
+    };
+    if !(mean > 0.0 && mean <= 409.5) || sd < 0.0 {
         errs.push(format!(
             "{path}.delay_ms: mean must be in (0, 409.5] ms and sd ≥ 0"
         ));
+    }
+    if let Some(r) = &rp.retinotopic {
+        if !matches!(rule, Rule::FixedIndegree { .. }) {
+            errs.push(format!(
+                "{path}.retinotopic: only works with rule fixed_indegree"
+            ));
+        }
+        if !both_retinotopic {
+            errs.push(format!(
+                "{path}.retinotopic: both populations need a retinotopy patch"
+            ));
+        }
+        if !(r.sigma_deg > 0.0) {
+            errs.push(format!("{path}.retinotopic.sigma_deg: must be > 0"));
+        }
     }
 
     (errs.len() == n_errs).then_some(ProjectionSpec {
@@ -732,10 +813,8 @@ fn parse_projection(
             mean: w.mean,
             sd: w.sd,
         },
-        delay_ms: Dist {
-            mean: d.mean,
-            sd: d.sd,
-        },
+        delay_ms: Dist { mean, sd },
+        retinotopic_sigma_deg: rp.retinotopic.as_ref().map(|r| r.sigma_deg),
     })
 }
 
@@ -903,5 +982,59 @@ delay_ms = { mean = 1.5, sd = 0.0 }
             .replacen("to = \"I\"", "to = \"X\"", 1);
         let e = err(&text);
         assert_eq!(e.lines().count(), 3, "{e}");
+    }
+
+    #[test]
+    fn retinotopic_requires_fixed_indegree_and_positions() {
+        use crate::testing::{lif, model, proj};
+        let patch = "retinotopy = { az_deg = [0.5, 10.5], el_deg = [-5.0, 5.0] }";
+        let retino = "retinotopic = { sigma_deg = 0.5 }\n";
+        let pairwise = proj(
+            "A",
+            "B",
+            "exc",
+            "{ kind = \"pairwise\", p = 0.1 }",
+            "{ mean = 1.0, sd = 0.0 }",
+            "{ mean = 1.0, sd = 0.0 }",
+        );
+        let e = err(&model(
+            1,
+            &[
+                lif("A", 10, "", patch),
+                lif("B", 10, "", patch),
+                pairwise + retino,
+            ],
+        ));
+        assert!(
+            e.contains("projection.A->B") && e.contains("fixed_indegree"),
+            "{e}"
+        );
+        let indeg = proj(
+            "A",
+            "B",
+            "exc",
+            "{ kind = \"fixed_indegree\", k = 2 }",
+            "{ mean = 1.0, sd = 0.0 }",
+            "{ mean = 1.0, sd = 0.0 }",
+        );
+        let e = err(&model(
+            1,
+            &[
+                lif("A", 10, "", patch),
+                lif("B", 10, "", ""),
+                indeg + retino,
+            ],
+        ));
+        assert!(
+            e.contains("projection.A->B") && e.contains("retinotopy"),
+            "{e}"
+        );
+        let bad = lif(
+            "C",
+            10,
+            "",
+            "retinotopy = { az_deg = [3.0, 1.0], el_deg = [-5.0, 5.0] }",
+        );
+        assert!(err(&model(1, &[bad])).contains("population.C.retinotopy"));
     }
 }

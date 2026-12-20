@@ -5,7 +5,7 @@
 //! (procedural connectivity, Phase 2).
 
 use crate::fixed::{scale_exponent, to_fixed};
-use crate::model::{Background, Model, Rule};
+use crate::model::{Background, Model, Patch, Rule};
 use crate::neuron::NeuronModel;
 use crate::philox::{Stream, tag};
 use std::collections::BTreeMap;
@@ -32,6 +32,9 @@ pub struct PopInfo {
     pub represents: f64,
     pub params: BTreeMap<String, f64>,
     pub background: Option<Background>,
+    pub patch: Option<Patch>,
+    /// Visual-field position (azimuth, elevation in degrees) of each neuron, when the population has a patch.
+    pub positions: Option<Vec<[f32; 2]>>,
 }
 
 /// All neurons of one model: one contiguous flat range, one GPU dispatch.
@@ -163,6 +166,16 @@ pub fn build(model: &Model) -> anyhow::Result<Network> {
         }
     }
 
+    let positions: Vec<Option<Vec<[f32; 2]>>> = model
+        .populations
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            p.retinotopy
+                .map(|patch| grid_positions(&patch, p.n, model.seed, i as u32))
+        })
+        .collect();
+
     // Ring channel of each receptor: its position in the model that has it (receptor names are model-specific).
     let channel = |r: &str| {
         models
@@ -253,6 +266,19 @@ pub fn build(model: &Model) -> anyhow::Result<Network> {
                 packed.push(s);
                 Ok(())
             };
+        // Retinotopic sampling: a Gaussian offset from the target's position picks the source whose grid cell
+        // contains the point; points outside the source patch or in an empty cell are redrawn.
+        let retino = pr.retinotopic_sigma_deg.map(|sigma| {
+            let patch = src
+                .retinotopy
+                .expect("validated: retinotopic needs both patches");
+            (
+                sigma,
+                patch,
+                grid(&patch, src.n),
+                positions[pr.to].as_ref().expect("target has positions"),
+            )
+        });
         match pr.rule {
             Rule::FixedIndegree { k } => {
                 for post in 0..dst.n {
@@ -262,10 +288,39 @@ pub fn build(model: &Model) -> anyhow::Result<Network> {
                         Stream::new(model.seed, tag::DELAY, pj32, post),
                     );
                     for _ in 0..k {
-                        let pre = loop {
-                            let pre = c.below(src.n);
-                            if !(same && !pr.allow_self && pre == post) {
-                                break pre;
+                        let pre = match &retino {
+                            None => loop {
+                                let pre = c.below(src.n);
+                                if !(same && !pr.allow_self && pre == post) {
+                                    break pre;
+                                }
+                            },
+                            Some((sigma, patch, (cols, rows, cw, ch), post_pos)) => {
+                                let q = post_pos[post as usize];
+                                let mut tries = 0;
+                                loop {
+                                    let x =
+                                        (q[0] as f64 + sigma * c.normal() - patch.az_deg[0]) / cw;
+                                    let y =
+                                        (q[1] as f64 + sigma * c.normal() - patch.el_deg[0]) / ch;
+                                    if x >= 0.0
+                                        && y >= 0.0
+                                        && (x as u32) < *cols
+                                        && (y as u32) < *rows
+                                    {
+                                        let pre = y as u32 * cols + x as u32;
+                                        if pre < src.n && !(same && !pr.allow_self && pre == post) {
+                                            break pre;
+                                        }
+                                    }
+                                    tries += 1;
+                                    if tries == 100 {
+                                        anyhow::bail!(
+                                            "{name}: 100 retinotopic draws for target {post} fell outside the source \
+                                             patch; widen the source patch or shrink sigma_deg"
+                                        );
+                                    }
+                                }
                             }
                         };
                         emit(pre, post, &mut wr, &mut dr)?;
@@ -360,7 +415,8 @@ pub fn build(model: &Model) -> anyhow::Result<Network> {
         .populations
         .iter()
         .zip(&starts)
-        .map(|(p, &start)| PopInfo {
+        .zip(positions)
+        .map(|((p, &start), positions)| PopInfo {
             name: p.name.clone(),
             model: p.model,
             region: p.region.clone(),
@@ -369,6 +425,8 @@ pub fn build(model: &Model) -> anyhow::Result<Network> {
             represents: p.represents,
             params: p.params.clone(),
             background: p.background,
+            patch: p.retinotopy,
+            positions,
         })
         .collect();
     Ok(Network {
@@ -383,6 +441,30 @@ pub fn build(model: &Model) -> anyhow::Result<Network> {
         scale_exp,
         max_delay_steps: max_delay,
     })
+}
+
+/// The position grid over a patch: (columns, rows, cell width, cell height), with columns = round(√(n·w/h))
+/// and rows = ⌈n/columns⌉, filled row by row.
+fn grid(p: &Patch, n: u32) -> (u32, u32, f64, f64) {
+    let (w, h) = (p.az_deg[1] - p.az_deg[0], p.el_deg[1] - p.el_deg[0]);
+    let cols = ((n as f64 * w / h).sqrt().round() as u32).clamp(1, n);
+    let rows = n.div_ceil(cols);
+    (cols, rows, w / cols as f64, h / rows as f64)
+}
+
+/// One neuron per grid cell, at a uniform random point inside it.
+fn grid_positions(p: &Patch, n: u32, seed: u64, pop: u32) -> Vec<[f32; 2]> {
+    let (cols, _, cw, ch) = grid(p, n);
+    (0..n)
+        .map(|i| {
+            let mut r = Stream::new(seed, tag::POSITION, pop, i);
+            let (u, v) = (r.next_f64(), r.next_f64());
+            [
+                (p.az_deg[0] + ((i % cols) as f64 + u) * cw) as f32,
+                (p.el_deg[0] + ((i / cols) as f64 + v) * ch) as f32,
+            ]
+        })
+        .collect()
 }
 
 /// Packs one synapse into 8 bytes: word 0 = target; word 1 = f16 weight (bits 0–15) | delay in steps
@@ -720,5 +802,91 @@ pub(crate) mod tests {
             13
         );
         assert_eq!(net.n_channels, 4);
+    }
+}
+
+#[cfg(test)]
+mod retinotopy_tests {
+    use super::*;
+    use crate::model::parse_model;
+    use crate::testing::{lif, model, proj};
+
+    const PATCH: &str = "retinotopy = { az_deg = [0.5, 10.5], el_deg = [-5.0, 5.0] }";
+    const BIG: &str = "retinotopy = { az_deg = [0.0, 20.0], el_deg = [0.0, 20.0] }";
+
+    fn net(parts: &[String]) -> Network {
+        build(&parse_model(&model(1, parts)).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn positions_inside_patch_and_cover_it() {
+        let n = net(&[lif("A", 10_000, "", PATCH)]);
+        let pos = n.pops[0].positions.as_ref().expect("positions");
+        assert_eq!(pos.len(), 10_000);
+        let mut quad = [0u32; 4];
+        for p in pos {
+            assert!(
+                (0.5..=10.5).contains(&p[0]) && (-5.0..=5.0).contains(&p[1]),
+                "{p:?}"
+            );
+            quad[(p[0] >= 5.5) as usize * 2 + (p[1] >= 0.0) as usize] += 1;
+        }
+        for q in quad {
+            assert!((q as f64 / 10_000.0 - 0.25).abs() <= 0.03, "{quad:?}");
+        }
+        assert!(n.pops[0].patch.is_some());
+    }
+
+    #[test]
+    fn retinotopic_offsets_have_sigma() {
+        let sigma = 1.0;
+        let p = proj(
+            "A",
+            "B",
+            "exc",
+            "{ kind = \"fixed_indegree\", k = 10 }",
+            "{ mean = 10.0, sd = 0.0 }",
+            "{ mean = 1.0, sd = 0.0 }",
+        ) + &format!("retinotopic = {{ sigma_deg = {sigma} }}\n");
+        let n = net(&[lif("A", 10_000, "", BIG), lif("B", 10_000, "", BIG), p]);
+        let (a, b) = (&n.pops[0], &n.pops[1]);
+        let (pa, pb) = (a.positions.as_ref().unwrap(), b.positions.as_ref().unwrap());
+        let (mut sum, mut count) = (0.0, 0);
+        for pre in 0..a.n as usize {
+            for k in n.row_ptr[a.start as usize + pre]..n.row_ptr[a.start as usize + pre + 1] {
+                let post = (unpack_syn(n.syn[k as usize]).0 - b.start) as usize;
+                let q = pb[post];
+                if q.iter().all(|&x| (4.0..=16.0).contains(&x)) {
+                    let d = [(pa[pre][0] - q[0]) as f64, (pa[pre][1] - q[1]) as f64];
+                    sum += d[0] * d[0] + d[1] * d[1];
+                    count += 1;
+                }
+            }
+        }
+        let msd = sum / count as f64;
+        assert!(
+            (msd / (2.0 * sigma * sigma) - 1.0).abs() <= 0.1,
+            "mean squared distance {msd} over {count} pairs"
+        );
+    }
+
+    #[test]
+    fn distance_delay_mean() {
+        let p = proj(
+            "A",
+            "B",
+            "exc",
+            "{ kind = \"fixed_indegree\", k = 20 }",
+            "{ mean = 10.0, sd = 0.0 }",
+            "{ path_mm = 75.0, velocity_m_per_s = 5.0, sd_rel = 0.1 }",
+        );
+        let n = net(&[lif("A", 100, "", ""), lif("B", 1000, "", ""), p]);
+        let mean = n
+            .syn
+            .iter()
+            .map(|s| unpack_syn(*s).2 as f64 * n.dt_ms)
+            .sum::<f64>()
+            / n.syn.len() as f64;
+        assert!((mean / 15.0 - 1.0).abs() <= 0.01, "mean delay {mean} ms");
     }
 }

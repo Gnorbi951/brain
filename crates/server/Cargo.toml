@@ -1,0 +1,18 @@
+[package]
+name = "brain_server"
+version = "0.1.0"
+description = "Live server for the brain simulator: runs a scenario and streams it to the browser viewer"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "brain"
+path = "src/main.rs"
+
+[dependencies]
+brain_engine = { path = "../engine" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true

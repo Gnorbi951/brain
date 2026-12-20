@@ -798,7 +798,7 @@ fn parse_projection(
                 "{path}.retinotopic: both populations need a retinotopy patch"
             ));
         }
-        if !(r.sigma_deg > 0.0) {
+        if r.sigma_deg.is_nan() || r.sigma_deg <= 0.0 {
             errs.push(format!("{path}.retinotopic.sigma_deg: must be > 0"));
         }
     }

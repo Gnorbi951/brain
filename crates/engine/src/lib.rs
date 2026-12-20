@@ -7,6 +7,7 @@ pub mod model;
 pub mod neuron;
 pub mod philox;
 pub mod readout;
+pub mod session;
 pub mod stim;
 #[doc(hidden)]
 pub mod testing;

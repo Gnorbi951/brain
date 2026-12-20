@@ -108,7 +108,7 @@ impl BatchResult {
             .collect()
     }
 
-    fn append(&mut self, other: BatchResult) {
+    pub(crate) fn append(&mut self, other: BatchResult) {
         self.steps += other.steps;
         self.pop_counts.extend(other.pop_counts);
         self.spikes.extend(other.spikes);

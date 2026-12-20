@@ -164,7 +164,16 @@ pub struct Model {
     pub populations: Vec<PopulationSpec>,
     pub projections: Vec<ProjectionSpec>,
     pub mixes: Vec<Mix>,
+    pub latency_windows: Vec<LatencyWindow>,
     pub provenance: Vec<Provenance>,
+}
+
+/// A published range for a population's response onset latency (`[[latency_window]]`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LatencyWindow {
+    pub pop: u16,
+    pub lo_ms: f64,
+    pub hi_ms: f64,
 }
 
 /// Parses and validates a model. The error lists every problem found, one per line.
@@ -213,6 +222,21 @@ pub fn parse_model(text: &str) -> anyhow::Result<Model> {
             projections.push(p);
         }
     }
+    let mut latency_windows = Vec::new();
+    for w in &raw.latency_window {
+        let path = format!("latency_window.{}", w.population);
+        match parsed.iter().position(|(n, _)| *n == w.population) {
+            None => errs.push(format!("{path}: unknown population \"{}\"", w.population)),
+            Some(_) if !(w.lo_ms >= 0.0 && w.lo_ms < w.hi_ms) => {
+                errs.push(format!("{path}: needs 0 ≤ lo_ms < hi_ms"))
+            }
+            Some(pop) => latency_windows.push(LatencyWindow {
+                pop: pop as u16,
+                lo_ms: w.lo_ms,
+                hi_ms: w.hi_ms,
+            }),
+        }
+    }
     let populations: Vec<PopulationSpec> = parsed.into_iter().filter_map(|(_, p)| p).collect();
 
     if !errs.is_empty() {
@@ -225,6 +249,7 @@ pub fn parse_model(text: &str) -> anyhow::Result<Model> {
         populations,
         projections,
         mixes,
+        latency_windows,
         provenance,
     })
 }
@@ -239,6 +264,20 @@ struct RawModel {
     population: Vec<RawPop>,
     #[serde(default)]
     projection: Vec<RawProj>,
+    #[serde(default)]
+    latency_window: Vec<RawWindow>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct RawWindow {
+    population: String,
+    lo_ms: f64,
+    hi_ms: f64,
+    source: Option<String>,
+    status: Option<String>,
+    note: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -394,6 +433,18 @@ fn walk_tree(tree: &toml::Table, out: &mut Vec<Provenance>, errs: &mut Vec<Strin
             walk(
                 p,
                 &format!("population.{}", name_of(p, "name")),
+                &top,
+                None,
+                out,
+                errs,
+            );
+        }
+    }
+    if let Some(Value::Array(windows)) = tree.get("latency_window") {
+        for w in windows {
+            walk(
+                w,
+                &format!("latency_window.{}", name_of(w, "population")),
                 &top,
                 None,
                 out,

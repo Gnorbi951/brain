@@ -1,6 +1,7 @@
 //! Spiking neural network engine: model files, network builder and GPU stepper.
 
 pub mod build;
+pub mod doc;
 pub mod fixed;
 pub mod gpu;
 pub mod model;

@@ -1,0 +1,7 @@
+{
+  "source": "Potjans & Diesmann 2014, Cereb Cortex 24:785, Fig. 6 (mean firing rates of the full-scale model, no thalamic input)",
+  "checked_against_paper": false,
+  "note": "Values written from memory during planning; the owner deferred checking them against the paper. The paper wins if they differ.",
+  "populations": ["L23e", "L23i", "L4e", "L4i", "L5e", "L5i", "L6e", "L6i"],
+  "rates_hz": [0.9, 2.8, 4.4, 5.8, 7.6, 8.7, 1.1, 7.7]
+}

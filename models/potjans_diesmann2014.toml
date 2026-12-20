@@ -1,0 +1,721 @@
+# Potjans & Diesmann (2014) cortical microcircuit: 8 populations under 1 mm² of early sensory cortex,
+# full scale, without thalamic input. Values as in NEST's Potjans_2014 example (network_params.py).
+
+[model]
+name = "potjans_diesmann2014"
+description = "Potjans & Diesmann 2014 microcircuit, full scale, Poisson background, no thalamus"
+dt_ms = 0.1
+seed = 1
+
+[receptor_mix.exc]
+transmitter = "glutamate"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785"
+status = "data"
+ex = 1.0
+
+[receptor_mix.inh]
+transmitter = "gaba"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785"
+status = "data"
+in = 1.0
+
+[[population]]
+name = "L23e"
+model = "lif"
+region = "cortex layer 2/3"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Table 5"
+status = "data"
+n = 20683
+represents = 20683
+params = { C_m = 250.0, tau_m = 10.0, E_L = -65.0, V_th = -50.0, V_reset = -65.0, t_ref = 2.0, tau_syn_ex = 0.5, tau_syn_in = 0.5 }
+init = { V_m = { mean = -58.0, sd = 10.0, unit = "mV", source = "NEST Potjans_2014 example, V0_type 'original'", status = "assumption" } }
+background = { k = 1600, rate_hz = 8.0, weight = 87.8, receptor = "ex", unit = "pA", source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Table 5 (K_ext, nu_bg = 8 Hz)", status = "data", note = "Poisson background instead of the paper's optional DC input" }
+
+[[population]]
+name = "L23i"
+model = "lif"
+region = "cortex layer 2/3"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Table 5"
+status = "data"
+n = 5834
+represents = 5834
+params = { C_m = 250.0, tau_m = 10.0, E_L = -65.0, V_th = -50.0, V_reset = -65.0, t_ref = 2.0, tau_syn_ex = 0.5, tau_syn_in = 0.5 }
+init = { V_m = { mean = -58.0, sd = 10.0, unit = "mV", source = "NEST Potjans_2014 example, V0_type 'original'", status = "assumption" } }
+background = { k = 1500, rate_hz = 8.0, weight = 87.8, receptor = "ex", unit = "pA", source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Table 5 (K_ext, nu_bg = 8 Hz)", status = "data", note = "Poisson background instead of the paper's optional DC input" }
+
+[[population]]
+name = "L4e"
+model = "lif"
+region = "cortex layer 4"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Table 5"
+status = "data"
+n = 21915
+represents = 21915
+params = { C_m = 250.0, tau_m = 10.0, E_L = -65.0, V_th = -50.0, V_reset = -65.0, t_ref = 2.0, tau_syn_ex = 0.5, tau_syn_in = 0.5 }
+init = { V_m = { mean = -58.0, sd = 10.0, unit = "mV", source = "NEST Potjans_2014 example, V0_type 'original'", status = "assumption" } }
+background = { k = 2100, rate_hz = 8.0, weight = 87.8, receptor = "ex", unit = "pA", source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Table 5 (K_ext, nu_bg = 8 Hz)", status = "data", note = "Poisson background instead of the paper's optional DC input" }
+
+[[population]]
+name = "L4i"
+model = "lif"
+region = "cortex layer 4"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Table 5"
+status = "data"
+n = 5479
+represents = 5479
+params = { C_m = 250.0, tau_m = 10.0, E_L = -65.0, V_th = -50.0, V_reset = -65.0, t_ref = 2.0, tau_syn_ex = 0.5, tau_syn_in = 0.5 }
+init = { V_m = { mean = -58.0, sd = 10.0, unit = "mV", source = "NEST Potjans_2014 example, V0_type 'original'", status = "assumption" } }
+background = { k = 1900, rate_hz = 8.0, weight = 87.8, receptor = "ex", unit = "pA", source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Table 5 (K_ext, nu_bg = 8 Hz)", status = "data", note = "Poisson background instead of the paper's optional DC input" }
+
+[[population]]
+name = "L5e"
+model = "lif"
+region = "cortex layer 5"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Table 5"
+status = "data"
+n = 4850
+represents = 4850
+params = { C_m = 250.0, tau_m = 10.0, E_L = -65.0, V_th = -50.0, V_reset = -65.0, t_ref = 2.0, tau_syn_ex = 0.5, tau_syn_in = 0.5 }
+init = { V_m = { mean = -58.0, sd = 10.0, unit = "mV", source = "NEST Potjans_2014 example, V0_type 'original'", status = "assumption" } }
+background = { k = 2000, rate_hz = 8.0, weight = 87.8, receptor = "ex", unit = "pA", source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Table 5 (K_ext, nu_bg = 8 Hz)", status = "data", note = "Poisson background instead of the paper's optional DC input" }
+
+[[population]]
+name = "L5i"
+model = "lif"
+region = "cortex layer 5"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Table 5"
+status = "data"
+n = 1065
+represents = 1065
+params = { C_m = 250.0, tau_m = 10.0, E_L = -65.0, V_th = -50.0, V_reset = -65.0, t_ref = 2.0, tau_syn_ex = 0.5, tau_syn_in = 0.5 }
+init = { V_m = { mean = -58.0, sd = 10.0, unit = "mV", source = "NEST Potjans_2014 example, V0_type 'original'", status = "assumption" } }
+background = { k = 1900, rate_hz = 8.0, weight = 87.8, receptor = "ex", unit = "pA", source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Table 5 (K_ext, nu_bg = 8 Hz)", status = "data", note = "Poisson background instead of the paper's optional DC input" }
+
+[[population]]
+name = "L6e"
+model = "lif"
+region = "cortex layer 6"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Table 5"
+status = "data"
+n = 14395
+represents = 14395
+params = { C_m = 250.0, tau_m = 10.0, E_L = -65.0, V_th = -50.0, V_reset = -65.0, t_ref = 2.0, tau_syn_ex = 0.5, tau_syn_in = 0.5 }
+init = { V_m = { mean = -58.0, sd = 10.0, unit = "mV", source = "NEST Potjans_2014 example, V0_type 'original'", status = "assumption" } }
+background = { k = 2900, rate_hz = 8.0, weight = 87.8, receptor = "ex", unit = "pA", source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Table 5 (K_ext, nu_bg = 8 Hz)", status = "data", note = "Poisson background instead of the paper's optional DC input" }
+
+[[population]]
+name = "L6i"
+model = "lif"
+region = "cortex layer 6"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Table 5"
+status = "data"
+n = 2948
+represents = 2948
+params = { C_m = 250.0, tau_m = 10.0, E_L = -65.0, V_th = -50.0, V_reset = -65.0, t_ref = 2.0, tau_syn_ex = 0.5, tau_syn_in = 0.5 }
+init = { V_m = { mean = -58.0, sd = 10.0, unit = "mV", source = "NEST Potjans_2014 example, V0_type 'original'", status = "assumption" } }
+background = { k = 2100, rate_hz = 8.0, weight = 87.8, receptor = "ex", unit = "pA", source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Table 5 (K_ext, nu_bg = 8 Hz)", status = "data", note = "Poisson background instead of the paper's optional DC input" }
+
+[[projection]]
+from = "L23e"
+to = "L23e"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.1009 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L23i"
+to = "L23e"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.1689 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L4e"
+to = "L23e"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), doubled for L4e->L2/3e; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0437 }
+weight = { mean = 175.6, sd = 17.56, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L4i"
+to = "L23e"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0818 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L5e"
+to = "L23e"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0323 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L6e"
+to = "L23e"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0076 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L23e"
+to = "L23i"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.1346 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L23i"
+to = "L23i"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.1371 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L4e"
+to = "L23i"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0316 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L4i"
+to = "L23i"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0515 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L5e"
+to = "L23i"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0755 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L6e"
+to = "L23i"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0042 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L23e"
+to = "L4e"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0077 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L23i"
+to = "L4e"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0059 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L4e"
+to = "L4e"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0497 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L4i"
+to = "L4e"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.135 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L5e"
+to = "L4e"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0067 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L5i"
+to = "L4e"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0003 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L6e"
+to = "L4e"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0453 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L23e"
+to = "L4i"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0691 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L23i"
+to = "L4i"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0029 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L4e"
+to = "L4i"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0794 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L4i"
+to = "L4i"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.1597 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L5e"
+to = "L4i"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0033 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L6e"
+to = "L4i"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.1057 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L23e"
+to = "L5e"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.1004 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L23i"
+to = "L5e"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0622 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L4e"
+to = "L5e"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0505 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L4i"
+to = "L5e"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0057 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L5e"
+to = "L5e"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0831 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L5i"
+to = "L5e"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.3726 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L6e"
+to = "L5e"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0204 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L23e"
+to = "L5i"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0548 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L23i"
+to = "L5i"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0269 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L4e"
+to = "L5i"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0257 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L4i"
+to = "L5i"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0022 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L5e"
+to = "L5i"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.06 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L5i"
+to = "L5i"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.3158 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L6e"
+to = "L5i"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0086 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L23e"
+to = "L6e"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0156 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L23i"
+to = "L6e"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0066 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L4e"
+to = "L6e"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0211 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L4i"
+to = "L6e"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0166 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L5e"
+to = "L6e"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0572 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L5i"
+to = "L6e"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0197 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L6e"
+to = "L6e"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0396 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L6i"
+to = "L6e"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.2252 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L23e"
+to = "L6i"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0364 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L23i"
+to = "L6i"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.001 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L4e"
+to = "L6i"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0034 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L4i"
+to = "L6i"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0005 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L5e"
+to = "L6i"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0277 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L5i"
+to = "L6i"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.008 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }
+
+[[projection]]
+from = "L6e"
+to = "L6i"
+mix = "exc"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP); sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.0658 }
+weight = { mean = 87.8, sd = 8.78, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.75 }
+
+[[projection]]
+from = "L6i"
+to = "L6i"
+mix = "inh"
+source = "Potjans & Diesmann 2014, Cereb Cortex 24:785, Tables 4-5"
+status = "data"
+note = "J = 87.8 pA (0.15 mV PSP), g = -4; sd 10% of the mean; delay sd 50% of the mean"
+rule = { kind = "fixed_total", p = 0.1443 }
+weight = { mean = -351.2, sd = 35.12, unit = "pA" }
+delay_ms = { mean = 0.75, sd = 0.375 }

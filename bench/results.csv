@@ -1,0 +1,2 @@
+date,commit,adapter,model,neurons,synapses,build_s,sim_ms,wall_s,rtf
+2026-12-20,bebc0cc,NVIDIA GeForce RTX 3060 (Vulkan),potjans_diesmann2014,77169,298880970,35.350,1000,2.361,0.4235

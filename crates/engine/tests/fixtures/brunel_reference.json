@@ -1,0 +1,15 @@
+{
+  "generator": "validation/brunel_reference.py",
+  "brian2_version": "2.11.0",
+  "dt_ms": 0.1,
+  "duration_ms": 1200.0,
+  "window_ms": [
+    200.0,
+    1200.0
+  ],
+  "rate_e_hz": 38.8041,
+  "rate_i_hz": 38.8688,
+  "cv_e_mean": 0.3998313868509313,
+  "cv_min_spikes": 3,
+  "cv_neurons": 10000
+}

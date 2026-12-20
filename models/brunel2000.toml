@@ -1,0 +1,85 @@
+# Brunel (2000) sparsely connected excitatory–inhibitory network, state C of Fig. 8 (g = 5, ν_ext = 2 ν_thr):
+# asynchronous irregular firing. Used to validate the engine against Brian2 (validation/brunel_reference.py).
+
+[model]
+name = "brunel2000"
+description = "Brunel 2000 E/I network, asynchronous irregular regime (g = 5, eta = 2), current-based exponential synapses"
+dt_ms = 0.1
+seed = 1
+
+[receptor_mix.exc]
+transmitter = "glutamate"
+source = "Brunel 2000, J Comput Neurosci 8:183"
+status = "data"
+ex = 1.0
+
+[receptor_mix.inh]
+transmitter = "gaba"
+source = "Brunel 2000, J Comput Neurosci 8:183"
+status = "data"
+in = 1.0
+
+[[population]]
+name = "E"
+model = "lif"
+region = "generic cortex"
+source = "Brunel 2000, J Comput Neurosci 8:183, section 2"
+status = "data"
+n = 10000
+represents = 10000
+params = { tau_m = 20.0, E_L = -70.0, V_th = -50.0, V_reset = -60.0, t_ref = 2.0, C_m = { value = 250.0, unit = "pF", source = "NEST brunel examples", status = "assumption", note = "the paper's model has no capacitance; it only scales the current weights" }, tau_syn_ex = { value = 0.5, unit = "ms", source = "NEST brunel_exp example", status = "simplified", note = "the paper uses delta synapses; exponential currents with a short time constant" }, tau_syn_in = { value = 0.5, unit = "ms", source = "NEST brunel_exp example", status = "simplified", note = "as tau_syn_ex" } }
+init = { V_m = { mean = -60.0, sd = 5.0, unit = "mV", source = "engine validation choice", status = "assumption", note = "random start to avoid an initial synchronous volley" } }
+background = { k = 1000, rate_hz = 20.0, weight = 54.9602, receptor = "ex", unit = "pA", source = "Brunel 2000: C_ext = C_E, nu_ext = 2 nu_thr, nu_thr = theta / (J C_E tau_m) = 10 Hz", status = "data", note = "weight = J (0.1 mV) x PSC/PSP(250 pF, 20 ms, 0.5 ms) = 549.602 pA/mV" }
+
+[[population]]
+name = "I"
+model = "lif"
+region = "generic cortex"
+source = "Brunel 2000, J Comput Neurosci 8:183, section 2"
+status = "data"
+n = 2500
+represents = 2500
+params = { tau_m = 20.0, E_L = -70.0, V_th = -50.0, V_reset = -60.0, t_ref = 2.0, C_m = { value = 250.0, unit = "pF", source = "NEST brunel examples", status = "assumption", note = "the paper's model has no capacitance; it only scales the current weights" }, tau_syn_ex = { value = 0.5, unit = "ms", source = "NEST brunel_exp example", status = "simplified", note = "the paper uses delta synapses" }, tau_syn_in = { value = 0.5, unit = "ms", source = "NEST brunel_exp example", status = "simplified", note = "the paper uses delta synapses" } }
+init = { V_m = { mean = -60.0, sd = 5.0, unit = "mV", source = "engine validation choice", status = "assumption" } }
+background = { k = 1000, rate_hz = 20.0, weight = 54.9602, receptor = "ex", unit = "pA", source = "Brunel 2000: C_ext = C_E, nu_ext = 2 nu_thr", status = "data", note = "weight = J (0.1 mV) x PSC/PSP(250 pF, 20 ms, 0.5 ms)" }
+
+# J = 0.1 mV converted to a current amplitude with NEST's postsynaptic_potential_to_current: 549.602 pA/mV.
+[[projection]]
+from = "E"
+to = "E"
+mix = "exc"
+source = "Brunel 2000: C_E = 0.1 N_E, J = 0.1 mV, D = 1.5 ms"
+status = "data"
+rule = { kind = "fixed_indegree", k = 1000 }
+weight = { mean = 54.9602, sd = 0.0, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.0 }
+
+[[projection]]
+from = "E"
+to = "I"
+mix = "exc"
+source = "Brunel 2000: C_E = 0.1 N_E, J = 0.1 mV, D = 1.5 ms"
+status = "data"
+rule = { kind = "fixed_indegree", k = 1000 }
+weight = { mean = 54.9602, sd = 0.0, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.0 }
+
+[[projection]]
+from = "I"
+to = "E"
+mix = "inh"
+source = "Brunel 2000: C_I = 0.1 N_I, J_I = -g J with g = 5, D = 1.5 ms"
+status = "data"
+rule = { kind = "fixed_indegree", k = 250 }
+weight = { mean = -274.801, sd = 0.0, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.0 }
+
+[[projection]]
+from = "I"
+to = "I"
+mix = "inh"
+source = "Brunel 2000: C_I = 0.1 N_I, J_I = -g J with g = 5, D = 1.5 ms"
+status = "data"
+rule = { kind = "fixed_indegree", k = 250 }
+weight = { mean = -274.801, sd = 0.0, unit = "pA" }
+delay_ms = { mean = 1.5, sd = 0.0 }

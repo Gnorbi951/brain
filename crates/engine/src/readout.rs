@@ -1,5 +1,6 @@
 //! Read-outs: response onset latencies and population rates from per-step population spike counts.
 
+use crate::build::Network;
 use crate::gpu::sim::BatchResult;
 pub use crate::model::LatencyWindow;
 
@@ -24,6 +25,38 @@ pub fn onset_latency(bins: &[f32], baseline_bins: usize) -> Option<f32> {
         .windows(RUN)
         .position(|w| w.iter().all(|&x| x as f64 > threshold))
         .map(|i| i as f32)
+}
+
+/// Per population, over batch steps `[from, to)` of `r`: the mean rate (Hz) and the mean coefficient of
+/// variation of the interspike intervals of neurons with at least 3 spikes (needs recorded spikes).
+pub fn spike_stats(r: &BatchResult, net: &Network, from: u32, to: u32) -> Vec<(f64, Option<f64>)> {
+    let secs = (to - from) as f64 * net.dt_ms / 1000.0;
+    let (lo, hi) = (r.first_step + from as u64, r.first_step + to as u64);
+    let mut times: Vec<Vec<Vec<u64>>> = net
+        .pops
+        .iter()
+        .map(|p| vec![Vec::new(); p.n as usize])
+        .collect();
+    for s in r.spikes.iter().filter(|s| (lo..hi).contains(&s.step)) {
+        times[s.id.population as usize][s.id.index as usize].push(s.step);
+    }
+    (0..net.pops.len())
+        .map(|p| {
+            let count: u64 = (from..to).map(|s| r.count(s, p as u16) as u64).sum();
+            let cvs: Vec<f64> = times[p]
+                .iter()
+                .filter(|t| t.len() >= RUN)
+                .map(|t| {
+                    let isi: Vec<f64> = t.windows(2).map(|w| (w[1] - w[0]) as f64).collect();
+                    let mean = isi.iter().sum::<f64>() / isi.len() as f64;
+                    (isi.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / isi.len() as f64).sqrt()
+                        / mean
+                })
+                .collect();
+            let cv = (!cvs.is_empty()).then(|| cvs.iter().sum::<f64>() / cvs.len() as f64);
+            (count as f64 / (net.pops[p].n as f64 * secs), cv)
+        })
+        .collect()
 }
 
 /// Bins population spike counts into 1 ms bins and measures latencies from the latest flash.

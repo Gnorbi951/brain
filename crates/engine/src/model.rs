@@ -78,11 +78,21 @@ pub struct Background {
 }
 
 /// A rectangle of the visual field in degrees.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Patch {
     pub az_deg: [f64; 2],
     pub el_deg: [f64; 2],
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct RawPatch {
+    az_deg: [f64; 2],
+    el_deg: [f64; 2],
+    source: Option<String>,
+    status: Option<String>,
+    note: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -305,7 +315,7 @@ struct RawPop {
     #[serde(default)]
     init: BTreeMap<String, RawDist>,
     background: Option<RawBackground>,
-    retinotopy: Option<Patch>,
+    retinotopy: Option<RawPatch>,
     retina: Option<RetinaSpec>,
     source: Option<String>,
     status: Option<String>,
@@ -747,7 +757,11 @@ fn parse_population(
         })
     });
 
-    if let Some(r) = rp.retinotopy
+    let retinotopy = rp.retinotopy.as_ref().map(|r| Patch {
+        az_deg: r.az_deg,
+        el_deg: r.el_deg,
+    });
+    if let Some(r) = retinotopy
         && !(r.az_deg[0] < r.az_deg[1] && r.el_deg[0] < r.el_deg[1])
     {
         errs.push(format!(
@@ -793,7 +807,7 @@ fn parse_population(
         params,
         init,
         background,
-        retinotopy: rp.retinotopy,
+        retinotopy,
         retina: rp.retina.clone(),
     })
 }

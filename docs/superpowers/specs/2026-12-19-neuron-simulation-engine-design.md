@@ -273,8 +273,10 @@ Development is test-first. There are seven layers.
      rates within a stated tolerance.
 5. **Scenario tests (POC).**
    - A bar in the right visual field activates the left hemisphere only.
-   - Response latencies come out in order: retina < LGN < V1 L4 < V1 L2/3 < V2 < MT and IT. Each is within
-     published macaque ranges (e.g. Schmolesky et al. 1998), with a documented tolerance.
+   - Response latencies come out in order: retina < LGN < V1 L4 < V1 L2/3 < V2 and MT; V2 < IT. V2 and MT
+     are not ordered against each other: MT is reached through the fast magnocellular route and fires before
+     V2 (Schmolesky et al. 1998: MT 72 ms, V2 86 ms). Each is within published macaque ranges (e.g.
+     Schmolesky et al. 1998), with a documented tolerance.
    - Latency is defined as the onset of a significant rise above the baseline firing rate, and the definition
      is documented.
    - The active patch of V1 matches the bar's position.

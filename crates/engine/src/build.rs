@@ -307,11 +307,14 @@ pub fn build(model: &Model) -> anyhow::Result<Network> {
                                         && y >= 0.0
                                         && (x as u32) < *cols
                                         && (y as u32) < *rows
+                                        && let Some(pre) = neuron_in_cell(
+                                            y as u32 * cols + x as u32,
+                                            *cols * *rows,
+                                            src.n,
+                                        )
+                                        && !(same && !pr.allow_self && pre == post)
                                     {
-                                        let pre = y as u32 * cols + x as u32;
-                                        if pre < src.n && !(same && !pr.allow_self && pre == post) {
-                                            break pre;
-                                        }
+                                        break pre;
                                     }
                                     tries += 1;
                                     if tries == 100 {
@@ -444,7 +447,8 @@ pub fn build(model: &Model) -> anyhow::Result<Network> {
 }
 
 /// The position grid over a patch: (columns, rows, cell width, cell height), with columns = round(√(n·w/h))
-/// and rows = ⌈n/columns⌉, filled row by row.
+/// and rows = ⌈n/columns⌉. Neuron i sits in cell ⌊i·cells/n⌋, so the few empty cells are spread evenly
+/// instead of forming a block at the end of the last row.
 fn grid(p: &Patch, n: u32) -> (u32, u32, f64, f64) {
     let (w, h) = (p.az_deg[1] - p.az_deg[0], p.el_deg[1] - p.el_deg[0]);
     let cols = ((n as f64 * w / h).sqrt().round() as u32).clamp(1, n);
@@ -454,17 +458,25 @@ fn grid(p: &Patch, n: u32) -> (u32, u32, f64, f64) {
 
 /// One neuron per grid cell, at a uniform random point inside it.
 fn grid_positions(p: &Patch, n: u32, seed: u64, pop: u32) -> Vec<[f32; 2]> {
-    let (cols, _, cw, ch) = grid(p, n);
+    let (cols, rows, cw, ch) = grid(p, n);
+    let cells = cols as u64 * rows as u64;
     (0..n)
         .map(|i| {
+            let c = (i as u64 * cells / n as u64) as u32;
             let mut r = Stream::new(seed, tag::POSITION, pop, i);
             let (u, v) = (r.next_f64(), r.next_f64());
             [
-                (p.az_deg[0] + ((i % cols) as f64 + u) * cw) as f32,
-                (p.el_deg[0] + ((i / cols) as f64 + v) * ch) as f32,
+                (p.az_deg[0] + ((c % cols) as f64 + u) * cw) as f32,
+                (p.el_deg[0] + ((c / cols) as f64 + v) * ch) as f32,
             ]
         })
         .collect()
+}
+
+/// The neuron in grid cell `c` (inverse of i → ⌊i·cells/n⌋), or `None` for an empty cell.
+fn neuron_in_cell(c: u32, cells: u32, n: u32) -> Option<u32> {
+    let i = (c as u64 * n as u64).div_ceil(cells as u64) as u32;
+    (i < n && (i as u64 * cells as u64 / n as u64) as u32 == c).then_some(i)
 }
 
 /// Packs one synapse into 8 bytes: word 0 = target; word 1 = f16 weight (bits 0–15) | delay in steps
@@ -868,6 +880,30 @@ mod retinotopy_tests {
             (msd / (2.0 * sigma * sigma) - 1.0).abs() <= 0.1,
             "mean squared distance {msd} over {count} pairs"
         );
+    }
+
+    #[test]
+    fn empty_cells_are_spread_and_cells_map_back() {
+        // 414 neurons on a 20 x 21 grid: 6 empty cells, none adjacent, and every neuron found from its cell
+        let (cols, rows, _, _) = grid(
+            &Patch {
+                az_deg: [0.5, 10.5],
+                el_deg: [-5.0, 5.0],
+            },
+            414,
+        );
+        let cells = cols * rows;
+        let empty: Vec<u32> = (0..cells)
+            .filter(|&c| neuron_in_cell(c, cells, 414).is_none())
+            .collect();
+        assert_eq!(empty.len() as u32, cells - 414);
+        assert!(empty.windows(2).all(|w| w[1] - w[0] > 1), "{empty:?}");
+        for i in 0..414u32 {
+            assert_eq!(
+                neuron_in_cell((i as u64 * cells as u64 / 414) as u32, cells, 414),
+                Some(i)
+            );
+        }
     }
 
     #[test]

@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Brain simulator · live</title>
+<style>
+  :root { --bg:#06090f; --panel:#0d131d; --line:#1c2533; --text:#d7e0ea; --dim:#7f8ea3; --faint:#4e5c70; --hot:#59d8ff; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; align-items:center; gap:10px; padding:9px 14px; border-bottom:1px solid var(--line); background:var(--panel); flex-wrap:wrap; }
+  header .t { font-weight:650; letter-spacing:.02em; }
+  .tag { font-size:11px; padding:2px 8px; border-radius:10px; border:1px solid #6b4a17; color:#ffbf66; background:#33240f; }
+  .layout { display:grid; grid-template-columns:220px 1fr 250px; height:calc(100% - 44px); }
+  .side { padding:14px; overflow:auto; background:var(--panel); }
+  .side.left { border-right:1px solid var(--line); }
+  .side.right { border-left:1px solid var(--line); }
+  h4 { font-size:10.5px; letter-spacing:.09em; text-transform:uppercase; color:var(--dim); margin:0 0 8px; font-weight:650; }
+  .grp { margin-bottom:18px; }
+  .scn { padding:8px 9px; border-radius:7px; margin-bottom:4px; display:flex; gap:9px; align-items:center; color:#9fb0c4; cursor:pointer; user-select:none; }
+  .scn.on { background:#11253a; color:#e6edf5; outline:1px solid #23607f; }
+  .scn .d { width:8px; height:8px; border-radius:50%; background:#3a4658; flex:none; }
+  .scn.on .d { background:var(--hot); box-shadow:0 0 8px var(--hot); }
+  select { width:100%; background:#0b1018; color:var(--text); border:1px solid #263142; border-radius:6px; padding:7px; font:inherit; }
+  .hint { color:var(--faint); font-size:11.5px; margin-top:6px; line-height:1.4; }
+  .main { display:flex; flex-direction:column; min-width:0; min-height:0; }
+  #stage { position:relative; flex:1; min-height:0; overflow:hidden; background:radial-gradient(ellipse at 50% 45%, #101827 0%, #06090f 70%); }
+  #stage canvas { display:block; width:100%; height:100%; touch-action:none; }
+  .labels { position:absolute; inset:0; pointer-events:none; }
+  .lbl { font-size:11px; color:#e6edf5; background:rgba(6,9,15,.62); border:1px solid rgba(143,180,255,.25); padding:1px 6px; border-radius:4px; white-space:nowrap; }
+  .lbl.deep { border-color:rgba(255,255,255,.18); color:#cfd8e3; }
+  .lbl.path { border-color:rgba(89,216,255,.55); color:#bdf0ff; }
+  .ov { position:absolute; z-index:5; }
+  .seg { display:flex; background:rgba(13,19,29,.9); border:1px solid #263142; border-radius:8px; overflow:hidden; }
+  .seg button { background:none; border:none; color:#9fb0c4; font:inherit; font-size:12.5px; padding:7px 11px; cursor:pointer; }
+  .seg button.on { background:#1b2a42; color:#fff; }
+  #modes { top:10px; left:10px; }
+  #colours { top:10px; right:10px; }
+  .ctrl { left:10px; bottom:10px; right:10px; display:flex; align-items:center; gap:8px; pointer-events:none; }
+  .ctrl > * { pointer-events:auto; }
+  .btn { width:34px; height:34px; border-radius:50%; background:#1b2a42; border:1px solid #2b3d5c; color:#fff; font-size:13px; display:grid; place-items:center; cursor:pointer; }
+  .speed { background:rgba(13,19,29,.9); border:1px solid #263142; border-radius:6px; color:#cfd8e3; font:inherit; font-size:12px; padding:6px 8px; cursor:pointer; }
+  .tnow { margin-left:auto; background:rgba(13,19,29,.9); border:1px solid #263142; border-radius:6px; padding:5px 9px; font-variant-numeric:tabular-nums; font-size:12.5px; }
+  #pick { left:50%; transform:translateX(-50%); bottom:56px; background:rgba(13,19,29,.95); border:1px solid #23607f; border-radius:8px; padding:8px 12px; font-size:13px; display:none; max-width:88%; text-align:center; }
+  #pick b { color:#fff; } #pick span { color:var(--dim); font-size:11.5px; display:block; }
+  #loading { inset:0; display:grid; place-items:center; color:var(--dim); font-size:13px; text-align:center; padding:20px; }
+  .rasterbox { position:relative; border-top:1px solid var(--line); background:var(--panel); padding:4px 8px 6px; }
+  .rasterbox svg { display:block; width:100%; height:92px; }
+  .rlabels { position:absolute; left:10px; top:4px; font-size:10px; line-height:14.5px; color:#7f8ea3; pointer-events:none; }
+  .metric { display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px dashed #1c2533; color:var(--faint); transition:color .2s; }
+  .metric b { font-variant-numeric:tabular-nums; font-weight:600; }
+  .metric.reached { color:#cfd8e3; } .metric.reached b { color:var(--hot); }
+  .ev { display:inline-block; font-size:10.5px; padding:1px 7px; border-radius:10px; margin:3px 4px 0 0; }
+  .ev.data { background:#12301f; color:#6fdc9a; border:1px solid #1f5a37; }
+  .ev.simp { background:#1a2540; color:#8fb4ff; border:1px solid #2c4377; }
+  .ev.hyp { background:#33240f; color:#ffbf66; border:1px solid #6b4a17; }
+  .src { color:#9fb0c4; margin-top:7px; }
+  #toast { position:fixed; left:50%; top:60px; transform:translateX(-50%); background:#11253a; border:1px solid #23607f; padding:7px 12px; border-radius:8px; font-size:13px; display:none; z-index:20; }
+  .tag.live { border-color:#1f5a37; color:#6fdc9a; background:#12301f; }
+  .conn { margin-left:auto; font-size:11.5px; color:var(--dim); }
+  .conn.on { color:#6fdc9a; }
+  .soon { font-size:10px; padding:1px 6px; border-radius:8px; border:1px solid #2b3d5c; color:#7f8ea3; margin-left:auto; white-space:nowrap; }
+  .scn.off { color:#56657a; }
+  #field { display:block; width:100%; max-width:260px; border-radius:6px; cursor:crosshair; touch-action:manipulation; }
+  .row2 { display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap; }
+  .go { background:#1b2a42; border:1px solid #2b3d5c; color:#fff; border-radius:6px; padding:6px 14px; font:inherit; cursor:pointer; }
+  .lat { padding:6px 0; border-bottom:1px dashed #1c2533; }
+  .lat .top { display:flex; justify-content:space-between; gap:8px; }
+  .lat b { font-variant-numeric:tabular-nums; color:var(--hot); white-space:nowrap; }
+  .lat b.none { color:var(--faint); } .lat b.out { color:#ffbf66; }
+  .sub { font-size:11px; color:var(--faint); line-height:1.35; }
+  table.pops { width:100%; border-collapse:collapse; font-size:11.5px; font-variant-numeric:tabular-nums; }
+  .pops td { padding:2px 3px; border-bottom:1px solid #141c28; } .pops td.r { text-align:right; white-space:nowrap; } .pops .sc { color:var(--faint); }
+  details { margin:3px 0; } summary { cursor:pointer; color:#9fb0c4; font-size:12px; }
+  .prov { font-size:11px; color:#9fb0c4; padding:3px 0 3px 8px; border-left:2px solid #1c2533; margin:3px 0; word-break:break-word; }
+  .prov code { color:#cfd8e3; font-size:10.5px; } .prov .ev { margin:0 0 0 4px; }
+  .rasterbox canvas { display:block; width:100%; height:200px; }
+  #filter { display:none; margin:6px 0; font-size:11.5px; color:#bdf0ff; }
+  #filter button { background:none; border:1px solid #23607f; color:#bdf0ff; border-radius:5px; font:inherit; font-size:11px; padding:1px 6px; margin-left:6px; cursor:pointer; }
+  @media (max-width: 900px) {
+    html, body { height:auto; }
+    .layout { display:flex; flex-direction:column; height:auto; }
+    .main { order:1; }
+    #stage { height:58vh; flex:none; }
+    .side.left { order:2; border:none; border-top:1px solid var(--line); }
+    .side.right { order:3; border:none; border-top:1px solid var(--line); }
+    #colours { top:auto; bottom:54px; right:10px; }
+    .seg button { padding:7px 9px; }
+    .scnlist { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; }
+    .scn { flex:none; margin:0; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <span class="t">brain explorer</span>
+  <span class="tag live" id="tag">live simulation · connecting…</span>
+  <span class="conn" id="conn">connecting…</span>
+</header>
+
+<div class="layout">
+  <aside class="side left">
+    <div class="grp">
+      <h4>Scenarios</h4>
+      <div class="scnlist" id="scenarios"></div>
+    </div>
+    <div class="grp">
+      <h4>Stimulus</h4>
+      <svg id="field" viewBox="0 0 200 120"></svg>
+      <div class="row2"><button class="go" id="flash">Flash the bar</button><span class="sub" id="barpos"></span></div>
+      <div class="hint">Tap the field to place a bright bar, then flash it. The dashed box is the part of the
+        <b>right</b> visual field this model simulates: both eyes see it, and the <b>left</b> hemisphere processes it
+        (fibres cross at the optic chiasm). A bar in the left half honestly gives no response here.</div>
+      <div class="hint" id="flashnote"></div>
+    </div>
+    <div class="grp">
+      <h4>Condition</h4>
+      <select id="conditions"></select>
+      <div class="hint">A disease would change the model itself (e.g. losing dopamine neurons in the substantia nigra), then you watch what changes.</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div id="stage">
+      <div class="ov seg" id="modes" style="display:none">
+        <button data-m="surface" class="on">Surface</button>
+        <button data-m="xray">See inside</button>
+        <button data-m="half">Cut in half</button>
+      </div>
+      <div class="ov seg" id="colours" style="display:none">
+        <button data-c="natural" class="on">Natural</button>
+        <button data-c="atlas">Regions</button>
+      </div>
+      <div class="ov" id="loading">Loading the brain (about 15 MB)…</div>
+      <div class="ov" id="pick"></div>
+      <div class="ov ctrl">
+        <button class="btn" id="play">❚❚</button>
+        <button class="speed" id="speed">1/100 speed</button>
+        <span class="tnow" id="tnow">t = 0.0 ms</span>
+      </div>
+    </div>
+    <div class="rasterbox"><canvas id="raster"></canvas></div>
+  </main>
+
+  <aside class="side right">
+    <div class="grp">
+      <h4>Measured latencies</h4>
+      <div id="lat"></div>
+      <div class="hint" id="latdef"></div>
+    </div>
+    <div class="grp">
+      <h4>Populations · rate · scale</h4>
+      <table class="pops" id="pops"></table>
+      <div class="hint">Scale 1 : N means one simulated neuron stands for N real ones.</div>
+    </div>
+    <div class="grp">
+      <h4>Where this comes from</h4>
+      <div id="counts"></div>
+      <div id="filter"></div>
+      <div id="prov"></div>
+      <div class="src">Cortex shape and regions</div><span class="ev data">real data</span>
+      <div class="hint">One real person's MRI scan (AOMIC open dataset, CC0), FreeSurfer surface, Desikan–Killiany regions</div>
+      <div class="src">Deep structures, brainstem, cerebellum</div><span class="ev data">real data</span>
+      <div class="hint">Allen Human Reference Atlas (Ding et al., 2016)</div>
+      <div class="src">Neuron positions on the anatomy</div><span class="ev simp">approximate</span>
+      <div class="hint">Each sampled neuron is drawn in its region; V1 follows the visual field (fovea at the occipital pole, upper field on the lower bank). Eye, chiasm and LGN positions are estimated.</div>
+      <div class="src">Cerebellar folds, surface blood vessels</div><span class="ev simp">illustrative</span>
+    </div>
+  </aside>
+</div>
+<div id="toast"></div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const S = (window.__brain = { connected: false, frames: 0, spikesDrawn: 0, anatomy: false });
+const fail = (msg) => { $('loading').style.display = 'grid'; $('loading').textContent = 'Could not load: ' + msg; };
+window.addEventListener('error', (e) => fail(e.message));
+window.addEventListener('unhandledrejection', (e) => fail(String(e.reason)));
+const K = new URLSearchParams(location.search).get('k');
+const withK = (u) => (K ? `${u}${u.includes('?') ? '&' : '?'}k=${encodeURIComponent(K)}` : u);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function toast(text) {
+  const t = $('toast'); t.textContent = text; t.style.display = 'block';
+  clearTimeout(t._h); t._h = setTimeout(() => (t.style.display = 'none'), 2600);
+}
+
+// ---------- live state: everything that lights up comes from the server's frames ----------
+const RASTER_MS = 250, TAU_POINT = 30, TAU_RATE = 20, TAU_BASE = 1000;   // ms of model time
+let H = null;                    // the latest hello
+let tNow = 0, lastT = null, warm = 0, flash = null, playing = true, speedReq = 0.01, achieved = 0.01;
+let last = new Float64Array(0);  // per sampled neuron: model time of its latest spike
+let spikes = [];                 // [sample id, t_ms] inside the raster window
+let pending = 0;                 // spikes received since the raster was last drawn
+let sm = [], base = [];          // per population: smoothed rate, and its spontaneous baseline (Hz)
+let popStart = [], popCount = [];  // per population: its first sample id and how many it has
+let view = null;                 // the 3D view, once anatomy and three.js have loaded
+
+function niceName(name) {
+  let m;
+  if ((m = name.match(/^ret_(on|off)_(contra|ipsi)$/))) return `Retina ${m[1].toUpperCase()}, ${m[2] === 'contra' ? 'right' : 'left'} eye`;
+  if ((m = name.match(/^v1_l(\d+)([ei])$/))) return `V1 L${m[1] === '23' ? '2/3' : m[1]} ${m[2] === 'e' ? 'excitatory' : 'inhibitory'}`;
+  if ((m = name.match(/^([a-z0-9]+)_([ei])$/))) return `${m[1].toUpperCase()} ${m[2] === 'e' ? 'excitatory' : 'inhibitory'}`;
+  return { lgn_relay: 'LGN relay cells', lgn_inter: 'LGN interneurons', trn: 'Thalamic reticular nucleus' }[name] ?? name;
+}
+const scale = (p) => Math.round(p.represents / p.n).toLocaleString('en');
+const glowOf = (ps) => {   // n-weighted rate above the spontaneous baseline, 0..1
+  let n = 0, r = 0, b = 0;
+  for (const p of ps) { if (base[p] === null) continue; const k = H.populations[p].n; n += k; r += sm[p] * k; b += base[p] * k; }
+  if (!n) return 0;
+  r /= n; b /= n;
+  return Math.min(1, Math.max(0, (r - b) / Math.max(b, 5)));
+};
+
+function onHello(h) {
+  H = h; tNow = 0; lastT = null; warm = 0; flash = null; spikes = []; pending = 0;
+  playing = h.playing; speedReq = achieved = h.speed;
+  last = new Float64Array(h.sample.length).fill(-1e9);
+  sm = h.populations.map(() => 0); base = h.populations.map(() => null);
+  popStart = h.populations.map(() => 0); popCount = h.populations.map(() => 0);
+  h.sample.forEach((s, i) => { if (!popCount[s.pop]++) popStart[s.pop] = i; });
+  $('tag').textContent = `live simulation · ${h.neurons.toLocaleString('en')} neurons · left visual pathway`;
+  buildChoices(h); buildField(h); buildLatency(h); buildPops(h); buildSources(null);
+  view?.place(h);
+  syncButtons();
+}
+
+function onFrame(f) {
+  S.frames++;
+  if (lastT !== null && f.t_ms < lastT) { spikes = []; last.fill(-1e9); lastT = null; }   // reset
+  const dt = lastT === null ? 0 : f.t_ms - lastT;
+  lastT = tNow = f.t_ms; flash = f.flash; speedReq = f.speed.requested; achieved = f.speed.achieved;
+  for (const [id, t] of f.spikes) { if (t > last[id]) last[id] = t; spikes.push([id, t]); }
+  pending += f.spikes.length;
+  warm += dt;
+  const quiet = !flash || tNow - flash.t_ms > 500;
+  f.rates_hz.forEach((r, p) => {
+    sm[p] += (r - sm[p]) * (1 - Math.exp(-dt / TAU_RATE));
+    if (warm < 3 * TAU_RATE) base[p] = warm > 0 ? sm[p] : null;
+    else if (quiet) base[p] += (sm[p] - base[p]) * (1 - Math.exp(-dt / TAU_BASE));
+  });
+  for (const w of H.latency_windows) {
+    const el = $('lat' + w.pop), v = f.latencies_ms[w.pop];
+    el.textContent = v == null ? '—' : `${Math.round(v)} ms`;
+    el.className = v == null ? 'none' : v < w.lo_ms || v > w.hi_ms ? 'out' : '';
+  }
+  $('flashnote').textContent = flash?.outside_field
+    ? 'That bar is outside the simulated field: the left hemisphere does not see it, so nothing responds.' : '';
+  $('tnow').textContent = `t = ${tNow.toFixed(1)} ms`;
+  syncButtons();
+}
+
+// ---------- connection ----------
+let ws = null, backoff = 1000;
+const send = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+function setConn(text, on = false) { $('conn').textContent = text; $('conn').classList.toggle('on', on); }
+function connect() {
+  setConn('connecting…');
+  ws = new WebSocket(withK(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`));
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'hello') { backoff = 1000; S.connected = true; setConn('● live', true); onHello(m); }
+    else if (m.type === 'frame' && H) onFrame(m);
+    else if (m.type === 'error') toast(m.message);
+  };
+  ws.onclose = () => {
+    S.connected = false;
+    const wait = backoff; backoff = Math.min(10000, backoff * 2);
+    setConn(`disconnected · retrying in ${wait / 1000} s`);
+    setTimeout(connect, wait);
+  };
+}
+
+// ---------- controls ----------
+const SPEEDS = [[0.001, '1/1000'], [0.01, '1/100'], [0.04, '1/25'], [0.1, '1/10'], [1, '1×']];
+function syncButtons() {
+  $('play').textContent = playing ? '❚❚' : '▶';
+  const [, name] = SPEEDS.reduce((a, b) => (Math.abs(Math.log(b[0] / speedReq)) < Math.abs(Math.log(a[0] / speedReq)) ? b : a));
+  const behind = playing && achieved < 0.95 * speedReq ? ` (reached 1/${Math.round(1 / achieved)})` : '';
+  $('speed').textContent = `${name} speed${behind}`;
+}
+$('play').onclick = () => { playing = !playing; send({ type: playing ? 'play' : 'pause' }); syncButtons(); };
+$('speed').onclick = () => {
+  const i = SPEEDS.findIndex(([v]) => v >= speedReq * 0.999);
+  speedReq = achieved = SPEEDS[(i + 1) % SPEEDS.length][0];
+  send({ type: 'speed', value: speedReq }); syncButtons();
+};
+
+function buildChoices(h) {
+  $('scenarios').innerHTML = h.scenarios.map((s) =>
+    `<div class="scn ${s.available ? 'on' : 'off'}" data-s="${esc(s.id)}"><span class="d"></span>${esc(s.name)}${s.available ? '' : '<span class="soon">coming later</span>'}</div>`).join('');
+  document.querySelectorAll('.scn.off').forEach((el) => (el.onclick = () => toast(`${el.textContent.replace('coming later', '')}: coming later. Only the visual stimulus is simulated so far.`)));
+  $('conditions').innerHTML = h.conditions.map((c) =>
+    `<option value="${esc(c.id)}" ${c.available ? '' : 'disabled'}>${esc(c.name)}${c.available ? '' : ' (coming later)'}</option>`).join('');
+}
+
+// ---------- stimulus: the visual field, az −20…20°, el −12…12°, 5 units per degree ----------
+const FX = (az) => 100 + az * 5, FY = (el) => 60 - el * 5;
+// 4° wide: a population-level onset detector needs this much stimulated area (the tuned POC scenario uses it)
+const BAR = { width: 4, length: 10, duration: 100 };
+let bar = { az: 5, el: 0 };
+function buildField(h) {
+  const f = h.field, patch = f
+    ? `<rect x="${FX(f.az[0])}" y="${FY(f.el[1])}" width="${(f.az[1] - f.az[0]) * 5}" height="${(f.el[1] - f.el[0]) * 5}" fill="#0b1a2a" stroke="#23607f" stroke-dasharray="3 2"/>
+       <text x="${FX(f.az[1]) - 2}" y="${FY(f.el[1]) - 3}" fill="#4e7a99" font-size="7" text-anchor="end">simulated</text>` : '';
+  $('field').innerHTML = `<rect width="200" height="120" fill="#05070b"/>${patch}
+    <line x1="100" x2="100" y1="0" y2="120" stroke="#1c2533"/><path d="M95,60 h10 M100,55 v10" stroke="#888" stroke-width="1.5"/>
+    <text x="4" y="10" fill="#4e5c70" font-size="7">left field</text><text x="196" y="10" fill="#4e5c70" font-size="7" text-anchor="end">right field</text>
+    <rect id="bar" fill="#f2f2f2"/>`;
+  drawBar();
+}
+function drawBar() {
+  const b = $('bar');
+  b.setAttribute('x', FX(bar.az) - BAR.width * 2.5); b.setAttribute('y', FY(bar.el) - BAR.length * 2.5);
+  b.setAttribute('width', BAR.width * 5); b.setAttribute('height', BAR.length * 5);
+  $('barpos').textContent = `azimuth ${bar.az}°, elevation ${bar.el}°`;
+}
+$('field').addEventListener('click', (e) => {
+  const r = $('field').getBoundingClientRect();
+  const az = ((e.clientX - r.left) / r.width * 200 - 100) / 5, el = (60 - (e.clientY - r.top) / r.height * 120) / 5;
+  bar = { az: Math.round(az * 2) / 2, el: Math.round(el * 2) / 2 };
+  drawBar();
+});
+$('flash').onclick = () => send({ type: 'flash', az_deg: bar.az, el_deg: bar.el, width_deg: BAR.width, length_deg: BAR.length,
+  orientation_deg: 0, contrast: 1, duration_ms: BAR.duration });
+
+// ---------- panels ----------
+function buildLatency(h) {
+  $('lat').innerHTML = h.latency_windows.map((w) => {
+    const p = h.populations[w.pop];
+    return `<div class="lat"><div class="top"><span>${esc(niceName(p.name))}</span><b class="none" id="lat${w.pop}">—</b></div>
+      <div class="sub">published ${w.lo_ms}–${w.hi_ms} ms · ${esc(w.source ?? 'no source')}</div>
+      <div class="sub">scale 1 : ${scale(p)}</div></div>`;
+  }).join('') || '<div class="sub">This model has no latency windows.</div>';
+  $('latdef').textContent = 'Latency = ' + h.latency_definition;
+}
+function buildPops(h) {
+  $('pops').innerHTML = h.populations.map((p, i) =>
+    `<tr><td>${esc(niceName(p.name))}</td><td class="r" id="rate${i}">–</td><td class="r sc">1 : ${scale(p)}</td></tr>`).join('');
+}
+const STATUS = { data: ['data', 'data'], simplified: ['simp', 'simplified'], assumption: ['hyp', 'assumption'] };
+function groupOf(path) {   // which population a provenance entry belongs to; projections are listed with their target
+  const [kind, id] = path.split('.');
+  if (kind === 'population' || kind === 'latency_window') return id;
+  if (kind === 'projection') return id.split('->')[1];
+  return 'shared settings';
+}
+function buildSources(only, what = '') {
+  const counts = {};
+  for (const e of H.provenance) counts[e.status] = (counts[e.status] ?? 0) + 1;
+  $('counts').innerHTML = Object.entries(STATUS).map(([s, [cls, name]]) => `<span class="ev ${cls}">${name} ${counts[s] ?? 0}</span>`).join('') +
+    '<div class="hint">Every number in the model has a source and a status. Tap a region of the brain to see only its numbers.</div>';
+  $('filter').style.display = only ? 'block' : 'none';
+  $('filter').innerHTML = only ? `Showing ${esc(what)} <button id="unfilter">show all</button>` : '';
+  if (only) $('unfilter').onclick = () => buildSources(null);
+  const groups = new Map();
+  for (const e of H.provenance) {
+    const g = groupOf(e.path);
+    if (only && !only.has(g)) continue;
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(e);
+  }
+  $('prov').innerHTML = '';
+  for (const [g, list] of groups) {
+    const d = document.createElement('details');
+    const pop = H.populations.find((p) => p.name === g);
+    d.innerHTML = `<summary>${esc(pop ? niceName(g) : g)} (${list.length})</summary>`;
+    d.addEventListener('toggle', () => {   // rows are built when opened: there can be thousands
+      if (!d.open || d.dataset.built) return;
+      d.dataset.built = 1;
+      d.insertAdjacentHTML('beforeend', list.map((e) => `<div class="prov"><code>${esc(e.path)}</code> = ${esc(e.value)} ${esc(e.unit ?? '')}
+        <span class="ev ${STATUS[e.status]?.[0] ?? ''}">${esc(e.status)}</span><div>${esc(e.source)}</div>${e.note ? `<div class="sub">${esc(e.note)}</div>` : ''}</div>`).join(''));
+    });
+    $('prov').appendChild(d);
+  }
+}
+
+// ---------- spike raster: the last 250 ms of model time, one row per sampled neuron ----------
+// Every population gets an equal band, so a small one (the LGN) stays as visible as a big one (V1 layer 4).
+function drawRaster() {
+  const c = $('raster'), dpr = Math.min(devicePixelRatio, 2), W = c.clientWidth, Ht = c.clientHeight;
+  if (c.width !== Math.round(W * dpr) || c.height !== Math.round(Ht * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(Ht * dpr); }
+  const x = c.getContext('2d');
+  x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, Ht);
+  if (!H) return;
+  const L = 78, w = W - L - 6, band = Ht / H.populations.length, t0 = tNow - RASTER_MS;
+  x.font = `${Math.min(10, Math.max(7, band - 1))}px system-ui, sans-serif`; x.textBaseline = 'middle';
+  H.populations.forEach((p, i) => {
+    if (i % 2) { x.fillStyle = '#0a0f17'; x.fillRect(L, i * band, w, band); }
+    x.fillStyle = '#7f8ea3'; x.fillText(p.name, 2, (i + 0.5) * band);
+  });
+  spikes = spikes.filter((s) => s[1] > t0);
+  for (const hot of [false, true]) {
+    x.fillStyle = hot ? '#59d8ff' : '#3a4a63';
+    for (const [id, t] of spikes) {
+      if ((flash !== null && t >= flash.t_ms) !== hot) continue;
+      const p = H.sample[id].pop, rowH = band / popCount[p];
+      x.fillRect(L + (t - t0) / RASTER_MS * w, p * band + (id - popStart[p]) * rowH, 1.5, Math.max(rowH, 1));
+    }
+  }
+  if (flash && flash.t_ms > t0) {
+    const fx = L + (flash.t_ms - t0) / RASTER_MS * w;
+    x.fillStyle = '#ffbf66'; x.fillRect(fx, 0, 1, Ht); x.fillText('flash', fx + 3, 7);
+  }
+  S.spikesDrawn += pending; pending = 0;
+}
+
+let lastPanel = 0;
+function loop(now) {
+  drawRaster();
+  if (H && now - lastPanel > 200) {   // numbers change 5 times a second, so they can be read
+    lastPanel = now;
+    H.populations.forEach((p, i) => { const el = $('rate' + i); if (el) el.textContent = `${sm[i].toFixed(1)} Hz`; });
+  }
+  view?.render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+connect();
+
+// ---------- the 3D view: only when the anatomy has been built and three.js loads ----------
+function noView(msg) { $('loading').style.display = 'grid'; $('loading').textContent = msg; return null; }
+async function init3d() {
+  let meta, buf;
+  try {
+    const [jr, br] = await Promise.all([fetch(withK('data/brain.json')), fetch(withK('data/brain.bin'))]);
+    if (!jr.ok || !br.ok) throw new Error();
+    [meta, buf] = await Promise.all([jr.json(), br.arrayBuffer()]);
+  } catch {
+    return noView('3D anatomy not built: run anatomy/fetch_and_build.sh. The raster, latencies and sources below still work.');
+  }
+  let THREE, OrbitControls, CSS2DRenderer, CSS2DObject, RoomEnvironment, EffectComposer, RenderPass, GTAOPass, OutputPass;
+  try {
+    THREE = await import('three');
+    [{ OrbitControls }, { CSS2DRenderer, CSS2DObject }, { RoomEnvironment }, { EffectComposer }, { RenderPass }, { GTAOPass }, { OutputPass }] = await Promise.all([
+      import('three/addons/controls/OrbitControls.js'), import('three/addons/renderers/CSS2DRenderer.js'),
+      import('three/addons/environments/RoomEnvironment.js'), import('three/addons/postprocessing/EffectComposer.js'),
+      import('three/addons/postprocessing/RenderPass.js'), import('three/addons/postprocessing/GTAOPass.js'),
+      import('three/addons/postprocessing/OutputPass.js')]);
+  } catch {
+    return noView('3D view unavailable: three.js could not be loaded from its CDN. The panels still work.');
+  }
+
+  // ---------- renderer, camera, lights ----------
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.NeutralToneMapping;
+stage.prepend(renderer.domElement);
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.domElement.className = 'labels';
+stage.appendChild(labelRenderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#080c14');
+const fx = new THREE.Scene();   // glows and pathways, drawn on top without shadowing
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.35;
+const camera = new THREE.PerspectiveCamera(32, 1, 1, 3000);
+scene.add(camera);
+scene.add(new THREE.HemisphereLight(0xfff1ea, 0x2a1d18, 0.35));
+const keyLight = new THREE.DirectionalLight(0xfff4ee, 2.8);
+keyLight.position.set(-160, 220, 0);            // camera-relative: light from upper left of the viewer
+camera.add(keyLight);
+const rimLight = new THREE.DirectionalLight(0xa8c8ff, 0.9);
+rimLight.position.set(220, 40, -260);           // from behind the brain: soft edge light
+camera.add(rimLight);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.minDistance = 120; controls.maxDistance = 900;
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const ao = new GTAOPass(scene, camera, 1, 1);
+ao.updateGtaoMaterial({ radius: 14, distanceExponent: 1.0, thickness: 16, scale: 4.0, samples: 16 });   // mm: sulci are 10-20 mm deep
+ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 8, rings: 2, samples: 16 });
+ao.blendIntensity = 1.0;
+composer.addPass(ao);
+composer.addPass(new OutputPass());
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); labelRenderer.setSize(w, h); composer.setSize(w, h);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+
+
+  // ---------- the brain ----------
+const F = new Float32Array(buf, 0, meta.floats);
+const I = new Uint32Array(buf, meta.floats * 4);
+
+const CORTEX = new Set(['frontal', 'parietal', 'temporal', 'occipital', 'insula', 'limbic', 'medialwall']);
+const GROUP_NAME = { frontal: 'frontal lobe', parietal: 'parietal lobe', temporal: 'temporal lobe', occipital: 'occipital lobe',
+  insula: 'insula', limbic: 'cingulate (limbic) cortex', medialwall: 'midline', deep: 'deep structure', brainstem: 'brainstem', cerebellum: 'cerebellum' };
+
+// ---------- surface detail drawn per pixel: vessels on the cortex, folia on the cerebellum ----------
+// 3D simplex noise from webgl-noise (Ian McEwan, Stefan Gustavson; MIT licence)
+const NOISE = `
+vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+float snoise(vec3 v){
+  const vec2 C=vec2(1.0/6.0,1.0/3.0); const vec4 D=vec4(0.0,0.5,1.0,2.0);
+  vec3 i=floor(v+dot(v,C.yyy)); vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz); vec3 l=1.0-g; vec3 i1=min(g.xyz,l.zxy); vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx; vec3 x2=x0-i2+C.yyy; vec3 x3=x0-D.yyy;
+  i=mod289(i);
+  vec4 p=permute(permute(permute(i.z+vec4(0.0,i1.z,i2.z,1.0))+i.y+vec4(0.0,i1.y,i2.y,1.0))+i.x+vec4(0.0,i1.x,i2.x,1.0));
+  float n_=0.142857142857; vec3 ns=n_*D.wyz-D.xzx;
+  vec4 j=p-49.0*floor(p*ns.z*ns.z); vec4 x_=floor(j*ns.z); vec4 y_=floor(j-7.0*x_);
+  vec4 x=x_*ns.x+ns.yyyy; vec4 y=y_*ns.x+ns.yyyy; vec4 h=1.0-abs(x)-abs(y);
+  vec4 b0=vec4(x.xy,y.xy); vec4 b1=vec4(x.zw,y.zw);
+  vec4 s0=floor(b0)*2.0+1.0; vec4 s1=floor(b1)*2.0+1.0; vec4 sh=-step(h,vec4(0.0));
+  vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy; vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+  vec3 p0=vec3(a0.xy,h.x); vec3 p1=vec3(a0.zw,h.y); vec3 p2=vec3(a1.xy,h.z); vec3 p3=vec3(a1.zw,h.w);
+  vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+  p0*=norm.x; p1*=norm.y; p2*=norm.z; p3*=norm.w;
+  vec4 m=max(0.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0); m=m*m;
+  return 42.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+}
+float vline(float n, float w) {          // anti-aliased line along the zero crossings of n; fades when thinner than a pixel
+  float fw = fwidth(n);
+  return (1.0 - smoothstep(w - fw, w + fw, abs(n))) * clamp(w / max(fw, 1e-4), 0.0, 1.0);
+}
+vec3 bumpN(vec3 pos, vec3 nrm, float h, float fd) {   // tilt the normal along the slope of a height field h (mm)
+  vec3 sx = dFdx(pos), sy = dFdy(pos), r1 = cross(sy, nrm), r2 = cross(nrm, sx);
+  float det = dot(sx, r1) * fd;
+  return normalize(abs(det) * nrm - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
+}
+`;
+const withObjPos = (sh, nrm) => {
+  sh.vertexShader = 'varying vec3 vObj;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + nrm);
+};
+const VESSELS = { value: 1 };
+function cortexShader(sh) {        // illustrative pial vessels: fine red arterioles, a few large dark veins
+  withObjPos(sh, 'normal = bumpN(-vViewPosition, normal, hgt, faceDirection);'); sh.uniforms.uVessels = VESSELS;
+  sh.fragmentShader = 'uniform float uVessels;\nvarying vec3 vObj;\n' + NOISE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  float hgt = 0.02 * snoise(vObj * 0.6);
+  float cav = smoothstep(0.85, 0.38, vColor.r);      // 0 on a gyrus crown, 1 down in a sulcus
+  if (uVessels > 0.5) {
+    // the sulci look dark purple: veins lie in them and little light gets in
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.018, 0.04), 0.85 * cav);
+    float dens = smoothstep(-0.1, 0.6, snoise(vObj * 0.03 + 5.0));
+    float fine = max(vline(snoise(vObj * 0.16), 0.045), 0.5 * vline(snoise(vObj * 0.37 + 11.0), 0.05)) * dens * (1.0 - cav);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.045, 0.04), 0.55 * fine);
+    hgt += 0.1 * fine;
+  }`).replace('#include <aomap_fragment>', `#include <aomap_fragment>
+  {  // sulci are shaded by the gyri around them: no glossy reflections down there
+    float occ = 1.0 - 0.9 * cav;
+    reflectedLight.indirectDiffuse *= occ; reflectedLight.indirectSpecular *= occ * occ;
+    reflectedLight.directSpecular *= occ * occ; reflectedLight.directDiffuse *= mix(1.0, occ, 0.6);
+    clearcoatSpecularIndirect *= occ * occ; clearcoatSpecularDirect *= occ * occ; sheenSpecularIndirect *= occ; sheenSpecularDirect *= occ;
+  }`);
+}
+const FOLIA = { value: new THREE.Vector2(meta.folia[0], meta.folia[1]) };
+function cerebShader(sh) {         // illustrative folia: thin transverse grooves fanning out from near the hilum
+  withObjPos(sh, 'normal = normalize(normal - (gv - dot(gv, normal) * normal));'); sh.uniforms.uFolia = FOLIA;
+  sh.fragmentShader = 'uniform vec2 uFolia;\nvarying vec3 vObj;\n' + NOISE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  vec2 d = vObj.yz - uFolia; float r = max(length(d), 1.0);
+  float ph = 110.0 * atan(d.x, d.y) + 1.2 * snoise(vObj * 0.08);
+  vec2 ddx = dFdx(d), ddy = dFdy(d);   // fold phase change per pixel: d(atan) = (y dx - x dy) / r^2, no seam
+  float fw = 110.0 * (abs(d.y * ddx.x - d.x * ddx.y) + abs(d.y * ddy.x - d.x * ddy.y)) / (r * r);
+  float filt = clamp(sin(0.5 * fw) / max(0.5 * fw, 1e-4), 0.0, 1.0) * (1.0 - smoothstep(0.6, 1.4, fw));  // fade before it aliases
+  float t = clamp((cos(ph) * filt - 0.25) / 0.75, 0.0, 1.0), groove = t * t * (3.0 - 2.0 * t);
+  diffuseColor.rgb *= 1.0 - 0.55 * groove;
+  // exact slope of a 0.35 mm deep groove (screen-space derivatives give blocky steps on lines this fine)
+  float slope = -0.35 * 6.0 * t * (1.0 - t) / 0.75 * (-sin(ph)) * filt * 110.0;
+  vec3 gv = mat3(viewMatrix) * (slope * vec3(0.0, d.y, -d.x) / (r * r));`);
+}
+
+const brain = new THREE.Group();
+scene.add(brain);
+const byKey = {};
+for (const m of meta.meshes) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(F.subarray(m.pos, m.pos + m.nv * 3), 3));
+  if (m.nor !== undefined) g.setAttribute('normal', new THREE.BufferAttribute(F.subarray(m.nor, m.nor + m.nv * 3), 3));
+  if (m.shade !== undefined) {
+    const s = F.subarray(m.shade, m.shade + m.nv), c = new Float32Array(m.nv * 3);
+    for (let i = 0; i < m.nv; i++) { const v = Math.min(1, s[i]); c[i * 3] = v; c[i * 3 + 1] = v ** 1.45; c[i * 3 + 2] = v ** 1.2; }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  }
+  g.setIndex(new THREE.BufferAttribute(I.subarray(m.idx[0], m.idx[0] + m.idx[1]), 1));
+  if (m.nor === undefined) g.computeVertexNormals();
+  const cortex = CORTEX.has(m.group), wet = cortex || m.group === 'cerebellum';
+  const mat = wet   // fresh tissue under a thin wet membrane: glossy highlights
+    ? new THREE.MeshPhysicalMaterial({ vertexColors: m.shade !== undefined, roughness: 0.5, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.14,
+        sheen: 0.2, sheenRoughness: 0.6, sheenColor: new THREE.Color('#ffe2d8') })
+    : new THREE.MeshStandardMaterial({ vertexColors: m.shade !== undefined, roughness: 0.58, metalness: 0 });
+  if (cortex && m.group !== 'medialwall') mat.onBeforeCompile = cortexShader;
+  if (m.group === 'cerebellum') mat.onBeforeCompile = cerebShader;
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.userData = m;
+  brain.add(mesh);
+  byKey[m.key] = mesh;
+}
+const box = new THREE.Box3().setFromObject(brain);
+const center = box.getCenter(new THREE.Vector3());
+controls.target.copy(center);
+resize();
+$('loading').style.display = 'none';
+
+let colours = 'natural';
+function setColours(c) {
+  colours = c; VESSELS.value = c === 'atlas' ? 0 : 1;
+  for (const mesh of brain.children) {
+    const m = mesh.userData, natural = CORTEX.has(m.group) && m.group !== 'medialwall' ? [228, 202, 190] : m.natural;
+    const rgb = c === 'atlas' ? m.atlas : natural;
+    mesh.material.color.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
+    if (c === 'atlas' && CORTEX.has(m.group)) {     // neighbouring regions of one lobe get slightly different shades
+      let h = 0; for (const ch of m.key) h = (h * 31 + ch.charCodeAt(0)) % 997;
+      mesh.material.color.offsetHSL(0, 0, ((h % 7) - 3) * 0.025);
+    }
+  }
+  document.querySelectorAll('#colours button').forEach((b) => b.classList.toggle('on', b.dataset.c === c));
+}
+document.querySelectorAll('#colours button').forEach((b) => b.addEventListener('click', () => setColours(b.dataset.c)));
+setColours('natural');
+
+  // ---------- visual pathway (positions approximate) ----------
+const A = meta.anchors, V = (a) => new THREE.Vector3(...a);
+const chiasm = V(A.chiasm), lgn = V(A.lgnL), v1 = V(A.v1L), v2 = V(A.v2L), mt = V(A.mtL), spl = V(A.splL), itc = V(A.itL), sc = V(A.sc);
+const eyeL = V(A.eyeL), eyeR = V(A.eyeR);
+const mid = (a, b, d = [0, 0, 0]) => a.clone().add(b).multiplyScalar(0.5).add(V(d));
+const curve = (...pts) => new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+const paths = {
+  nerveL: curve(eyeL, mid(eyeL, chiasm, [8, 2, 0]), chiasm),
+  nerveR: curve(eyeR, mid(eyeR, chiasm, [-8, 2, 0]), chiasm),
+  tract: curve(chiasm, mid(chiasm, lgn, [-4, -3, 0]), lgn),
+  tectal: curve(chiasm, mid(chiasm, lgn, [2, 2, 2]), sc),
+  radiation: curve(lgn, lgn.clone().add(V([-12, -8, -6])), lgn.clone().add(V([-19, 0, 22])), v1.clone().add(V([-14, 2, -18])), v1),
+  v1v2: curve(v1, mid(v1, v2, [0, 6, 4]), v2),
+  dorsal: curve(v2, mt, mid(mt, spl, [-6, 0, 0]), spl),
+  ventral: curve(v2, mid(v2, itc, [-4, 0, 0]), itc),
+};
+
+const HOT = new THREE.Color('#59d8ff');
+function glowTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(160,235,255,.85)'); gr.addColorStop(1, 'rgba(40,170,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+const glowTex = glowTexture();
+const overlay = { transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false };
+
+const tubes = {};
+for (const [k, c] of Object.entries(paths)) {
+  const m = new THREE.Mesh(new THREE.TubeGeometry(c, 80, k === 'tectal' ? 0.4 : 0.7, 6, false),
+    new THREE.MeshBasicMaterial({ color: HOT, opacity: 0.06, ...overlay }));
+  m.renderOrder = 10; fx.add(m); tubes[k] = m;
+}
+
+for (const e of [eyeL, eyeR]) {                  // eyes (schematic)
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(11, 32, 20), new THREE.MeshPhysicalMaterial({ color: 0xf2f2f0, roughness: 0.25, clearcoat: 1 }));
+  ball.position.copy(e); scene.add(ball);
+  const iris = new THREE.Mesh(new THREE.CircleGeometry(4.6, 32), new THREE.MeshStandardMaterial({ color: 0x3a6f9e, roughness: 0.4 }));
+  iris.position.copy(e).add(V([0, 0, -11.05])); iris.rotation.y = Math.PI; scene.add(iris);
+  const pupil = new THREE.Mesh(new THREE.CircleGeometry(2, 24), new THREE.MeshBasicMaterial({ color: 0x05070b }));
+  pupil.position.copy(e).add(V([0, 0, -11.1])); pupil.rotation.y = Math.PI; scene.add(pupil);
+}
+
+  const sprite = (p) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: HOT, opacity: 0, ...overlay })); s.position.copy(p); s.renderOrder = 12; fx.add(s); return s; };
+
+  // ---------- labels ----------
+function label(text, pos, cls = '') {
+  const el = document.createElement('div'); el.className = 'lbl ' + cls; el.textContent = text;
+  const o = new CSS2DObject(el); o.position.copy(pos); scene.add(o); return o;
+}
+const lobeLabels = Object.entries(meta.labels).map(([t, p]) => label(t, V(p)));
+const deepLabels = Object.entries(meta.deepLabels).map(([t, p]) => label(t, V(p), 'deep'));
+label('Eyes', eyeL.clone().add(V([-16, -10, 0])), 'path');
+label('Optic chiasm', chiasm.clone().add(V([0, -11, -8])), 'path');
+label('LGN', lgn.clone().add(V([-8, 9, 0])), 'path');
+label('V1', v1.clone().add(V([-4, -9, 6])), 'path');
+
+  // ---------- view modes ----------
+let tween = null;
+function fitDistance() {           // whole brain (plus eyes) fits both screen width and height
+  const v = THREE.MathUtils.degToRad(camera.fov) / 2, h = Math.atan(Math.tan(v) * camera.aspect);
+  return 1.08 * Math.max(125 / Math.tan(h), 85 / Math.tan(v));
+}
+const VIEWS = { side: [-330, 95, 150], medial: [330, 60, 60] };
+function flyTo(dir, animate) {
+  const to = center.clone().add(V(dir).normalize().multiplyScalar(fitDistance()));
+  if (!animate) { camera.position.copy(to); tween = null; return; }
+  // orbit around the brain instead of flying straight through it
+  const a = camera.position.clone().sub(center), b = to.clone().sub(center);
+  tween = { a, b, q: new THREE.Quaternion().setFromUnitVectors(a.clone().normalize(), b.clone().normalize()), t: 0 };
+}
+let mode = null;
+function setMode(next, animate = true) {
+  const prev = mode; mode = next;
+  for (const mesh of brain.children) {
+    const m = mesh.userData, mat = mesh.material, xr = mode === 'xray' && CORTEX.has(m.group);
+    mesh.visible = !(mode === 'half' && m.side === 'R');
+    mat.transparent = xr; mat.opacity = xr ? 0.1 : 1; mat.depthWrite = !xr; mat.needsUpdate = true;
+  }
+  lobeLabels.forEach((l) => (l.visible = mode === 'surface'));
+  deepLabels.forEach((l) => (l.visible = mode !== 'surface'));
+  if (mode === 'half') flyTo(VIEWS.medial, animate); else if (prev === 'half' || !animate) flyTo(VIEWS.side, animate);
+  document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.m === mode));
+}
+document.querySelectorAll('#modes button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.m)));
+setMode('surface', false);
+  $('modes').style.display = $('colours').style.display = '';
+
+  // ---------- where each region's activity shows ----------
+  const REGION_MESH = { V1: ['pericalcarine_L'], V2: ['cuneus_L', 'lingual_L', 'lateraloccipital_L'], IT: ['inferiortemporal_L'],
+    SPL: ['superiorparietal_L'], LGN: ['THM_L'], TRN: ['THM_L'], SC: ['MTc'] };
+  const REGION_SPOT = { retina: [eyeL, eyeR], LGN: [lgn], MT: [mt], SC: [sc] };
+  const spots = Object.fromEntries(Object.entries(REGION_SPOT).map(([r, ps]) => [r, ps.map(sprite)]));
+  const MESH_REGIONS = {};
+  for (const [r, keys] of Object.entries(REGION_MESH)) for (const k of keys) (MESH_REGIONS[k] ??= []).push(r);
+
+  // ---------- tap to identify; a simulated region filters the sources panel ----------
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  let down = null, picked = null, pickedAt = 0;
+  renderer.domElement.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]));
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hit = ray.intersectObjects(brain.children.filter((m) => m.visible && m.material.opacity > 0.5), false)[0];
+    const box = $('pick');
+    if (!hit) { box.style.display = 'none'; picked = null; if (H) buildSources(null); return; }
+    picked = hit.object; pickedAt = performance.now();
+    const m = picked.userData, side = m.side === 'L' ? 'left' : m.side === 'R' ? 'right' : 'midline';
+    const regions = MESH_REGIONS[m.key] ?? [], pops = H ? H.populations.filter((p) => regions.includes(p.region)) : [];
+    const sim = pops.length ? `simulated here: ${pops.map((p) => niceName(p.name)).join(', ')}` : 'not simulated in this model';
+    box.innerHTML = `<b>${esc(m.name[0].toUpperCase() + m.name.slice(1))}</b><span>${esc(GROUP_NAME[m.group])} · ${side}</span><span>${esc(sim)}</span>`;
+    box.style.display = 'block';
+    if (H) buildSources(pops.length ? new Set(pops.map((p) => p.name)) : null, `the numbers for ${regions.join(' and ')}`);
+  });
+
+  // ---------- sampled neurons ----------
+  function rng(seed) {   // mulberry32: the same placement on every load
+    return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  const meshVerts = (keys) => keys.filter((k) => byKey[k]).map((k) => byKey[k].geometry.attributes.position.array);
+  function onMesh(keys, rnd) {
+    const vs = meshVerts(keys); if (!vs.length) return center.toArray();
+    const v = vs[Math.floor(rnd() * vs.length)], i = Math.floor(rnd() * (v.length / 3));
+    return [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]];
+  }
+  function inBall(c, radius, rnd) {
+    const d = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(radius * Math.cbrt(rnd()));
+    return c.clone().add(d).toArray();
+  }
+  // V1: eccentricity runs from the occipital pole forward along the calcarine's main axis (log scale, like the
+  // cortical magnification); the upper visual field maps to the lower bank
+  const v1Place = (() => {
+    const v = byKey.pericalcarine_L?.geometry.attributes.position.array; if (!v) return null;
+    const n = v.length / 3, c = [0, 0, 0], C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) c[a] += v[i * 3 + a] / n;
+    for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) C[a][b] += (v[i * 3 + a] - c[a]) * (v[i * 3 + b] - c[b]);
+    let ax = [0, 0, 1];
+    for (let k = 0; k < 40; k++) { const y = C.map((row) => row[0] * ax[0] + row[1] * ax[1] + row[2] * ax[2]); const l = Math.hypot(...y); ax = y.map((q) => q / l); }
+    if (ax[2] > 0) ax = ax.map((q) => -q);   // Z points backwards: make u grow forwards, from the pole
+    const u = new Float32Array(n);
+    for (let i = 0; i < n; i++) u[i] = (v[i * 3] - c[0]) * ax[0] + (v[i * 3 + 1] - c[1]) * ax[1] + (v[i * 3 + 2] - c[2]) * ax[2];
+    const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => u[a] - u[b]);
+    const lo = u[order[0]], hi = u[order[n - 1]];
+    return (az, el, rnd) => {
+      const target = lo + (hi - lo) * 0.92 * Math.log1p(Math.min(Math.hypot(az, el), 12)) / Math.log1p(12);
+      let a = 0, b = n;
+      while (a < b) { const m = (a + b) >> 1; if (u[order[m]] < target - 1.5) a = m + 1; else b = m; }
+      const slab = [];
+      for (let j = a; j < n && u[order[j]] <= target + 1.5; j++) slab.push(order[j]);
+      if (!slab.length) slab.push(order[Math.min(a, n - 1)]);
+      const my = slab.reduce((s, i) => s + v[i * 3 + 1], 0) / slab.length;
+      const bank = slab.filter((i) => (el >= 0 ? v[i * 3 + 1] < my : v[i * 3 + 1] >= my));
+      const pick = (bank.length ? bank : slab)[Math.floor(rnd() * (bank.length || slab.length))];
+      return [v[pick * 3], v[pick * 3 + 1], v[pick * 3 + 2]];
+    };
+  })();
+  const DEG = Math.PI / 180;
+  function placeOne(pop, s, rnd) {
+    const az = s.az ?? 5, el = s.el ?? 0;
+    switch (pop.region) {
+      case 'retina': {   // the right visual field lands on the left half of each retina: nasal in the right eye, temporal in the left
+        const eye = pop.name.includes('ipsi') ? eyeL : eyeR, th = 3 * az * DEG, ph = 3 * el * DEG;
+        const d = new THREE.Vector3(-Math.sin(th), -Math.sin(ph), Math.cos(th) * Math.cos(ph)).normalize();
+        return eye.clone().add(d.multiplyScalar(10.5)).toArray();
+      }
+      case 'V1': return v1Place ? v1Place(az, el, rnd) : onMesh(REGION_MESH.V1, rnd);
+      case 'LGN': return inBall(lgn, 3.5, rnd);
+      case 'TRN': return inBall(lgn, 6, rnd);
+      case 'MT': return inBall(mt, 5, rnd);
+      case 'SC': return inBall(sc, 3, rnd);
+      default: return REGION_MESH[pop.region] ? onMesh(REGION_MESH[pop.region], rnd) : inBall(center, 4, rnd);
+    }
+  }
+  let points = null;
+  const DIM = new THREE.Color('#2c3e57');
+  function place(h) {
+    if (points) { fx.remove(points); points.geometry.dispose(); }
+    const n = h.sample.length, pos = new Float32Array(n * 3), rnd = rng(12345);
+    h.sample.forEach((s, i) => pos.set(placeOne(h.populations[s.pop], s, rnd), i * 3));
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    points = new THREE.Points(g, new THREE.PointsMaterial({ size: 2.6, map: glowTex, vertexColors: true, ...overlay }));
+    points.renderOrder = 11; points.frustumCulled = false; fx.add(points);
+  }
+
+  let lastWall = performance.now();
+  function render() {
+    const now = performance.now(), dtw = Math.min(50, now - lastWall); lastWall = now;
+    if (H && points) {
+      const col = points.geometry.attributes.color.array;
+      for (let i = 0; i < last.length; i++) {
+        const b = Math.exp(-Math.max(0, tNow - last[i]) / TAU_POINT);
+        col[i * 3] = DIM.r + (HOT.r - DIM.r) * b; col[i * 3 + 1] = DIM.g + (HOT.g - DIM.g) * b; col[i * 3 + 2] = DIM.b + (HOT.b - DIM.b) * b;
+      }
+      points.geometry.attributes.color.needsUpdate = true;
+      const popsOf = (r) => H.populations.flatMap((p, i) => (p.region === r ? [i] : []));
+      const glow = {};
+      for (const r of new Set([...Object.keys(REGION_MESH), ...Object.keys(REGION_SPOT)])) glow[r] = glowOf(popsOf(r));
+      for (const [k, regions] of Object.entries(MESH_REGIONS)) {
+        if (!byKey[k]) continue;
+        const mat = byKey[k].material; mat.emissive.copy(HOT);
+        mat.emissiveIntensity = 1.3 * Math.max(...regions.map((r) => glow[r]));
+      }
+      for (const [r, ss] of Object.entries(spots)) for (const s of ss) { s.material.opacity = Math.min(1, 1.2 * glow[r]); s.scale.setScalar(10 + 22 * glow[r]); }
+      const named = (re) => H.populations.flatMap((p, i) => (re.test(p.name) ? [i] : []));
+      const TUBE = { nerveL: named(/^ret_.*_ipsi$/), nerveR: named(/^ret_.*_contra$/), tract: popsOf('retina'), tectal: popsOf('retina'),
+        radiation: named(/^lgn_relay$/), v1v2: named(/^v1_l23e$/), dorsal: named(/^mt_e$/), ventral: named(/^v2_e$/) };
+      for (const [k, ps] of Object.entries(TUBE)) tubes[k].material.opacity = 0.06 + 0.5 * glowOf(ps);
+    }
+    if (picked) {
+      const f = Math.max(0, 1 - (performance.now() - pickedAt) / 1500);
+      if (f > 0) { picked.material.emissive.set(0xffffff); picked.material.emissiveIntensity = Math.max(picked.material.emissiveIntensity, 0.35 * f); }
+    }
+    if (tween) {
+      tween.t = Math.min(1, tween.t + dtw / 900);
+      const e = 1 - Math.pow(1 - tween.t, 3);
+      const q = new THREE.Quaternion().slerp(tween.q, e);
+      const dist = THREE.MathUtils.lerp(tween.a.length(), tween.b.length(), e);
+      camera.position.copy(center).add(tween.a.clone().normalize().applyQuaternion(q).multiplyScalar(dist));
+      if (tween.t >= 1) tween = null;
+    }
+    controls.update();
+    composer.render();
+    renderer.autoClear = false; renderer.render(fx, camera); renderer.autoClear = true;
+    labelRenderer.render(scene, camera);
+  }
+  S.anatomy = true;
+  if (H) place(H);
+  return { place, render };
+}
+view = await init3d();
+</script>
+</body>
+</html>

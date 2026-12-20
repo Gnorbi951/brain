@@ -1,6 +1,8 @@
 .superpowers/
 prototype/brain-explorer/downloads/
 prototype/brain-explorer/data/
+anatomy/downloads/
+viewer/data/
 __pycache__/
 target/
 validation/.venv/

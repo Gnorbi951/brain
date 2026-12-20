@@ -17,6 +17,8 @@
 //!   positions (degrees; positive azimuth = right visual field) on a jittered grid over that patch.
 //! - A `fixed_indegree` projection between two retinotopic populations may add `retinotopic = { sigma_deg }`:
 //!   each target draws its sources around its own position with a 2D Gaussian of that width.
+//! - A `poisson` population with a patch may have a `retina` table ([`RetinaSpec`]): the retina stimulus
+//!   generator (`stim::Retina`) then sets its rates from the bar on screen.
 //! - `delay_ms` may instead be `{ path_mm, velocity_m_per_s, sd_rel }`: mean = path / velocity, sd = sd_rel·mean.
 //!
 //! # Provenance
@@ -83,6 +85,43 @@ pub struct Patch {
     pub el_deg: [f64; 2],
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Polarity {
+    On,
+    Off,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Eye {
+    Left,
+    Right,
+}
+
+/// Retinal ganglion cells driven by the stimulus: see `stim::Retina` for the model these numbers feed.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RetinaSpec {
+    pub polarity: Polarity,
+    pub eye: Eye,
+    pub sigma_center_deg: f64,
+    pub sigma_surround_deg: f64,
+    pub surround_weight: f64,
+    pub tau_fast_ms: f64,
+    pub tau_slow_ms: f64,
+    pub transient_weight: f64,
+    pub gain_hz: f64,
+    pub baseline_hz: f64,
+    pub delay_ms: f64,
+    #[allow(dead_code)]
+    source: Option<String>,
+    #[allow(dead_code)]
+    status: Option<String>,
+    #[allow(dead_code)]
+    note: Option<String>,
+}
+
 #[derive(Clone)]
 pub struct PopulationSpec {
     pub name: String,
@@ -94,6 +133,7 @@ pub struct PopulationSpec {
     pub init: BTreeMap<String, Dist>,
     pub background: Option<Background>,
     pub retinotopy: Option<Patch>,
+    pub retina: Option<RetinaSpec>,
 }
 
 #[derive(Clone)]
@@ -227,6 +267,7 @@ struct RawPop {
     init: BTreeMap<String, RawDist>,
     background: Option<RawBackground>,
     retinotopy: Option<Patch>,
+    retina: Option<RetinaSpec>,
     source: Option<String>,
     status: Option<String>,
     note: Option<String>,
@@ -663,6 +704,35 @@ fn parse_population(
         ));
     }
 
+    if let Some(r) = &rp.retina {
+        let rpath = format!("{path}.retina");
+        if model.name() != "poisson" || rp.retinotopy.is_none() {
+            errs.push(format!(
+                "{rpath}: only a poisson population with a retinotopy patch can be a retina"
+            ));
+        }
+        let positive = [
+            r.sigma_center_deg,
+            r.sigma_surround_deg,
+            r.tau_fast_ms,
+            r.tau_slow_ms,
+        ];
+        let non_negative = [
+            r.surround_weight,
+            r.transient_weight,
+            r.gain_hz,
+            r.baseline_hz,
+            r.delay_ms,
+        ];
+        if positive.iter().any(|x| x.is_nan() || *x <= 0.0)
+            || non_negative.iter().any(|x| x.is_nan() || *x < 0.0)
+        {
+            errs.push(format!(
+                "{rpath}: sigmas and taus must be > 0; weights, gain, baseline and delay ≥ 0"
+            ));
+        }
+    }
+
     (errs.len() == n_errs).then(|| PopulationSpec {
         name: rp.name.clone(),
         model,
@@ -673,6 +743,7 @@ fn parse_population(
         init,
         background,
         retinotopy: rp.retinotopy,
+        retina: rp.retina.clone(),
     })
 }
 

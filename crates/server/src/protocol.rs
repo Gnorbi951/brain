@@ -5,11 +5,13 @@
 //! Server to client:
 //! - `hello`, once on connect: the model, its populations, the sampled neurons (indexed by sample id, with
 //!   visual-field positions or `null`), every provenance entry, the scenarios and conditions (unbuilt ones
-//!   `"available": false`), the latency definition and windows with their sources, the visual field the
-//!   retina covers, and the speed and play state when the engine started.
-//! - `frame`, once per batch: model time, the rate of each population over the batch, sampled spikes as
-//!   `[sample_id, t_ms]`, how many spike records the GPU dropped, requested and achieved speed, latencies
-//!   since the latest flash, and that flash (`null` before the first).
+//!   `"available": false`), the latency definition and windows with their sources, statuses and notes, and
+//!   the visual field the retina covers.
+//! - `frame`, once per batch: model time, whether the engine is playing, the rate of each population over the
+//!   batch, sampled spikes as `[sample_id, t_ms]`, how many spike records the GPU dropped, requested and
+//!   achieved speed, latencies since the latest flash, and that flash (`null` before the first). A frame
+//!   without spikes also follows `hello` and every control, so each viewer shows the current state, paused
+//!   or not.
 //! - `error`: a rejected control message, or the engine failing.
 //!
 //! Client to server: `{"type":"play"}`, `{"type":"pause"}`, `{"type":"speed","value":…}`, `{"type":"reset"}`

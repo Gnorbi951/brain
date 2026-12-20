@@ -7,7 +7,8 @@ pub use crate::model::LatencyWindow;
 /// How a response latency is measured; shown in the viewer and the model docs.
 pub const LATENCY_DEFINITION: &str = "Population spikes are counted in 1 ms bins. The baseline is the 200 bins \
 before onset. The threshold is mean + 3·max(sd, √max(mean, 1)). The latency is the start of the first run of 3 \
-consecutive bins above threshold, within 0–300 ms after onset; otherwise there is none.";
+consecutive bins above threshold, within 0–300 ms after onset; otherwise there is none. A flash less than 200 ms \
+after the start or a reset has no baseline, so no latency.";
 
 const BASELINE_MS: usize = 200;
 const WINDOW_MS: usize = 300;
@@ -123,10 +124,10 @@ impl LatencyTracker {
             .iter()
             .map(|bins| {
                 let onset = self.onset_ms?.checked_sub(self.first_ms)? as usize;
-                let start = onset.saturating_sub(BASELINE_MS);
+                let start = onset.checked_sub(BASELINE_MS)?; // too soon after the start or a reset
                 let end = bins.len().min(onset + WINDOW_MS);
                 (onset < end)
-                    .then(|| onset_latency(&bins[start..end], onset - start))
+                    .then(|| onset_latency(&bins[start..end], BASELINE_MS))
                     .flatten()
             })
             .collect()
@@ -228,6 +229,24 @@ mod tests {
         assert_eq!(one.latencies(), sevens.latencies());
         assert_eq!(one.latencies()[0], Some(35.0));
         assert_eq!(one.latencies()[1], None);
+    }
+
+    #[test]
+    fn no_latency_without_a_full_baseline() {
+        // pop 0 is silent, then fires hard 10 ms after the flash: without 200 ms of history there is no baseline
+        let rise = |flash: u64| {
+            let counts: Vec<[u32; 2]> = (0..flash + 1000)
+                .map(|s| [if s >= flash + 100 { 5 } else { 0 }, 0])
+                .collect();
+            let mut t = LatencyTracker::new(2, 10);
+            t.push(&batch(0, &counts[..flash as usize]));
+            t.on_flash(flash);
+            t.push(&batch(flash, &counts[flash as usize..]));
+            t.latencies()[0]
+        };
+        assert_eq!(rise(500), None, "50 ms of baseline");
+        assert_eq!(rise(1990), None, "199 ms of baseline");
+        assert_eq!(rise(2000), Some(10.0), "200 ms of baseline");
     }
 
     #[test]

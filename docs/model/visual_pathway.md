@@ -1574,7 +1574,7 @@ Time step 0.1 ms, seed 1.
 
 ## Latency
 
-Population spikes are counted in 1 ms bins. The baseline is the 200 bins before onset. The threshold is mean + 3·max(sd, √max(mean, 1)). The latency is the start of the first run of 3 consecutive bins above threshold, within 0–300 ms after onset; otherwise there is none.
+Population spikes are counted in 1 ms bins. The baseline is the 200 bins before onset. The threshold is mean + 3·max(sd, √max(mean, 1)). The latency is the start of the first run of 3 consecutive bins above threshold, within 0–300 ms after onset; otherwise there is none. A flash less than 200 ms after the start or a reset has no baseline, so no latency.
 
 | population | window ms |
 |---|---|

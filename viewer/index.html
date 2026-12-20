@@ -218,8 +218,7 @@ const glowOf = (ps) => {   // n-weighted rate above the spontaneous baseline, 0.
 };
 
 function onHello(h) {
-  H = h; tNow = 0; lastT = null; warm = 0; flash = null; spikes = []; pending = 0;
-  playing = h.playing; speedReq = achieved = h.speed;
+  H = h; tNow = 0; lastT = null; warm = 0; flash = null; spikes = []; pending = 0;   // the state frame follows
   last = new Float64Array(h.sample.length).fill(-1e9);
   sm = h.populations.map(() => 0); base = h.populations.map(() => null);
   popStart = h.populations.map(() => 0); popCount = h.populations.map(() => 0);
@@ -234,9 +233,11 @@ function onFrame(f) {
   S.frames++;
   if (lastT !== null && f.t_ms < lastT) { spikes = []; last.fill(-1e9); lastT = null; }   // reset
   const dt = lastT === null ? 0 : f.t_ms - lastT;
-  lastT = tNow = f.t_ms; flash = f.flash; speedReq = f.speed.requested; achieved = f.speed.achieved;
+  lastT = tNow = f.t_ms; flash = f.flash; playing = f.playing; speedReq = f.speed.requested; achieved = f.speed.achieved;
   for (const [id, t] of f.spikes) { if (t > last[id]) last[id] = t; spikes.push([id, t]); }
   pending += f.spikes.length;
+  spikes = spikes.filter((s) => s[1] > tNow - RASTER_MS);   // here, not when drawing: a hidden tab does not draw
+  S.spikeSpanMs = spikes.length ? tNow - spikes[0][1] : 0;   // for the smoke test
   warm += dt;
   const quiet = !flash || tNow - flash.t_ms > 500;
   f.rates_hz.forEach((r, p) => {
@@ -334,7 +335,8 @@ function buildLatency(h) {
   $('lat').innerHTML = h.latency_windows.map((w) => {
     const p = h.populations[w.pop];
     return `<div class="lat"><div class="top"><span>${esc(niceName(p.name))}</span><b class="none" id="lat${w.pop}">—</b></div>
-      <div class="sub">published ${w.lo_ms}–${w.hi_ms} ms · ${esc(w.source ?? 'no source')}</div>
+      <div class="sub">${w.status === 'data' ? 'published' : 'expected'} ${w.lo_ms}–${w.hi_ms} ms · ${esc(w.source ?? 'no source')}</div>
+      <div class="sub">${esc(STATUS[w.status]?.[1] ?? 'no status')}${w.note ? ' · ' + esc(w.note) : ''}</div>
       <div class="sub">scale 1 : ${scale(p)}</div></div>`;
   }).join('') || '<div class="sub">This model has no latency windows.</div>';
   $('latdef').textContent = 'Latency = ' + h.latency_definition;
@@ -394,7 +396,6 @@ function drawRaster() {
     if (i % 2) { x.fillStyle = '#0a0f17'; x.fillRect(L, i * band, w, band); }
     x.fillStyle = '#7f8ea3'; x.fillText(p.name, 2, (i + 0.5) * band);
   });
-  spikes = spikes.filter((s) => s[1] > t0);
   for (const hot of [false, true]) {
     x.fillStyle = hot ? '#59d8ff' : '#3a4a63';
     for (const [id, t] of spikes) {
@@ -722,6 +723,9 @@ setMode('surface', false);
   const spots = Object.fromEntries(Object.entries(REGION_SPOT).map(([r, ps]) => [r, ps.map(sprite)]));
   const MESH_REGIONS = {};
   for (const [r, keys] of Object.entries(REGION_MESH)) for (const k of keys) (MESH_REGIONS[k] ??= []).push(r);
+  Object.defineProperty(S, 'litUnsimulated', { get: () =>   // for the smoke test: lit meshes the model does not simulate
+    brain.children.filter((m) => !MESH_REGIONS[m.userData.key] && m.material.emissiveIntensity > 0.01 && m.material.emissive.getHex() !== 0)
+      .map((m) => m.userData.key) });
 
   // ---------- tap to identify; a simulated region filters the sources panel ----------
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -840,6 +844,7 @@ setMode('surface', false);
         radiation: named(/^lgn_relay$/), v1v2: named(/^v1_l23e$/), dorsal: named(/^mt_e$/), ventral: named(/^v2_e$/) };
       for (const [k, ps] of Object.entries(TUBE)) tubes[k].material.opacity = 0.06 + 0.5 * glowOf(ps);
     }
+    for (const m of brain.children) if (!MESH_REGIONS[m.userData.key]) m.material.emissiveIntensity = 0;   // only a tap lights these, briefly
     if (picked) {
       const f = Math.max(0, 1 - (performance.now() - pickedAt) / 1500);
       if (f > 0) { picked.material.emissive.set(0xffffff); picked.material.emissiveIntensity = Math.max(picked.material.emissiveIntensity, 0.35 * f); }

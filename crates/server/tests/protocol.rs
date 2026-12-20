@@ -11,6 +11,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -87,7 +88,7 @@ async fn client(addr: SocketAddr) -> (Ws, Value) {
     (ws, hello)
 }
 
-const FLASH: &str = r#"{"type":"flash","az_deg":5,"el_deg":0,"width_deg":1,"length_deg":10,"orientation_deg":0,"contrast":1,"duration_ms":100}"#;
+const FLASH: &str = r#"{"type":"flash","az_deg":5,"el_deg":0,"width_deg":4,"length_deg":10,"orientation_deg":0,"contrast":1,"duration_ms":100}"#;
 
 #[tokio::test]
 async fn hello_then_frames() {
@@ -114,6 +115,8 @@ async fn flash_produces_latency() {
         .position(|p| p["name"] == "lgn_relay")
         .unwrap();
     send(&mut ws, r#"{"type":"speed","value":1}"#).await;
+    // a latency needs 200 ms of baseline before the flash
+    while next_frame(&mut ws).await["t_ms"].as_f64().unwrap() < 200.0 {}
     send(&mut ws, FLASH).await;
     loop {
         let f = next_frame(&mut ws).await;
@@ -145,8 +148,64 @@ async fn pause_stops_time_play_resumes() {
             .unwrap_or(paused_at);
     }
     send(&mut ws, r#"{"type":"play"}"#).await;
-    let t = next_frame(&mut ws).await["t_ms"].as_f64().unwrap();
-    assert!(t > paused_at, "{t} after {paused_at}");
+    // first the new state (still at the paused time), then time moves on; no frame within 10 s panics
+    while next_frame(&mut ws).await["t_ms"].as_f64().unwrap() <= paused_at {}
+}
+
+#[tokio::test]
+async fn play_state_reaches_other_and_new_clients() {
+    let (addr, _server) = start(None).await;
+    let (mut a, _) = client(addr).await;
+    let (mut b, _) = client(addr).await;
+    next_frame(&mut b).await;
+    send(&mut a, r#"{"type":"speed","value":0.1}"#).await;
+    send(&mut a, r#"{"type":"pause"}"#).await;
+    // the other viewer is told, although no more model time passes
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let paused = loop {
+        let f = next_frame(&mut b).await;
+        if f["playing"] == false {
+            break f;
+        }
+        assert!(Instant::now() < deadline, "no frame saying paused: {f}");
+    };
+    // a viewer that connects while paused gets the current state right after hello
+    let (mut c, _) = client(addr).await;
+    let f = next_frame(&mut c).await;
+    assert_eq!(f["playing"], false, "{f}");
+    assert_eq!(f["t_ms"], paused["t_ms"], "{f}");
+    assert_eq!(f["speed"]["requested"], 0.1, "{f}");
+    send(&mut a, r#"{"type":"play"}"#).await;
+    while next_frame(&mut c).await["playing"] != true {}
+}
+
+#[tokio::test]
+async fn hello_latency_windows_carry_status_and_note() {
+    let (addr, _server) = start(None).await;
+    let (_ws, hello) = client(addr).await;
+    let w = &hello["latency_windows"][0];
+    assert_eq!(w["source"], "test fixture", "{w}");
+    assert_eq!(w["status"], "assumption", "{w}");
+    assert_eq!(w["note"], "test window", "{w}");
+}
+
+#[tokio::test]
+async fn rejects_cross_origin_websocket() {
+    let (addr, _server) = start(None).await;
+    let from = |origin: &str| {
+        let mut req = format!("ws://{addr}/ws").into_client_request().unwrap();
+        req.headers_mut().insert("origin", origin.parse().unwrap());
+        req
+    };
+    // any web page the user has open could otherwise drive the engine
+    match connect_async(from("http://evil.example")).await {
+        Err(tokio_tungstenite::tungstenite::Error::Http(r)) => assert_eq!(r.status(), 403),
+        other => panic!("expected 403, got {:?}", other.map(|_| ())),
+    }
+    let (mut ws, _) = connect_async(from(&format!("http://{addr}")))
+        .await
+        .unwrap();
+    assert_eq!(next_json(&mut ws).await["type"], "hello");
 }
 
 #[tokio::test]

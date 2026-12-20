@@ -7,8 +7,8 @@ use brain_engine::session::Session;
 use brain_engine::{Network, NeuronId};
 use serde_json::json;
 use std::collections::{HashMap, VecDeque};
-use std::sync::Arc;
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 
@@ -26,6 +26,8 @@ pub struct EngineHandle {
     pub controls: mpsc::Sender<Control>,
     pub frames: broadcast::Sender<Arc<str>>,
     pub hello: Arc<str>,
+    /// The newest frame without its spikes: what a viewer that just connected needs, even while paused.
+    pub latest: Arc<Mutex<Arc<str>>>,
     /// The engine thread. It ends with the engine's error, or with `Ok` once every `controls` sender is
     /// dropped (the server stopped).
     pub thread: std::thread::JoinHandle<anyhow::Result<()>>,
@@ -71,13 +73,21 @@ pub fn steps_per_frame(speed: f64) -> u32 {
 /// Starts the engine thread. `sample` must be what `session` records (`SpikeRecord::Neurons`).
 pub fn spawn_engine(mut session: Session, sample: Vec<NeuronId>) -> anyhow::Result<EngineHandle> {
     let hello: Arc<str> = hello(&session, &sample).into();
+    let live = Live {
+        speed: DEFAULT_SPEED,
+        achieved: DEFAULT_SPEED,
+        playing: true,
+        flash: None,
+        rates: vec![0.0; session.net.pops.len()],
+    };
+    let latest = Arc::new(Mutex::new(live.frame(&session, &[], 0).into()));
     let (controls, rx) = mpsc::channel();
     let (frames, _) = broadcast::channel(FRAME_BACKLOG);
-    let tx = frames.clone();
+    let (tx, shown) = (frames.clone(), latest.clone());
     let thread = std::thread::Builder::new()
         .name("engine".into())
         .spawn(move || {
-            let result = run(&mut session, &sample, &rx, &tx);
+            let result = run(&mut session, &sample, live, &rx, &tx, &shown);
             if let Err(e) = &result {
                 let _ = tx.send(error_message(&format!("engine failed: {e:#}")).into());
             }
@@ -87,6 +97,7 @@ pub fn spawn_engine(mut session: Session, sample: Vec<NeuronId>) -> anyhow::Resu
         controls,
         frames,
         hello,
+        latest,
         thread,
     })
 }
@@ -125,12 +136,9 @@ fn hello(s: &Session, sample: &[NeuronId]) -> String {
         .iter()
         .map(|w| {
             let path = format!("latency_window.{}.lo_ms", net.pops[w.pop as usize].name);
-            let source = m
-                .provenance
-                .iter()
-                .find(|e| e.path == path)
-                .map(|e| &e.source);
-            json!({"pop": w.pop, "lo_ms": w.lo_ms, "hi_ms": w.hi_ms, "source": source})
+            let e = m.provenance.iter().find(|e| e.path == path);
+            json!({"pop": w.pop, "lo_ms": w.lo_ms, "hi_ms": w.hi_ms, "source": e.map(|e| &e.source),
+                   "status": e.map(|e| e.status), "note": e.and_then(|e| e.note.as_ref())})
         })
         .collect();
     let patches: Vec<_> = m
@@ -164,7 +172,6 @@ fn hello(s: &Session, sample: &[NeuronId]) -> String {
             {"id": "healthy", "name": "Healthy", "available": true},
             {"id": "parkinsons", "name": "Parkinson's disease", "available": false}],
         "latency_definition": LATENCY_DEFINITION, "latency_windows": windows, "field": field,
-        "speed": DEFAULT_SPEED, "playing": true,
     })
     .to_string()
 }
@@ -174,11 +181,44 @@ fn ms(t: f64) -> f64 {
     (t * 10.0).round() / 10.0
 }
 
+/// What every frame reports besides its spikes.
+struct Live {
+    speed: f64,
+    achieved: f64,
+    playing: bool,
+    /// Model time of the latest flash, and whether it fell outside the simulated field.
+    flash: Option<(f64, bool)>,
+    /// Per population, the rate over the latest batch.
+    rates: Vec<f64>,
+}
+
+impl Live {
+    fn frame(&self, s: &Session, spikes: &[(usize, f64)], dropped: u64) -> String {
+        json!({
+            "type": "frame", "t_ms": ms(s.t_ms()), "playing": self.playing, "rates_hz": self.rates,
+            "spikes": spikes, "dropped": dropped,
+            "speed": {"requested": self.speed, "achieved": self.achieved},
+            "latencies_ms": s.latencies(),
+            "flash": self.flash.map(|(t, outside)| json!({"t_ms": ms(t), "outside_field": outside})),
+        })
+        .to_string()
+    }
+
+    /// Keeps the state for viewers that connect later and sends it to those connected now.
+    fn publish(&self, s: &Session, latest: &Mutex<Arc<str>>, tx: &broadcast::Sender<Arc<str>>) {
+        let f: Arc<str> = self.frame(s, &[], 0).into();
+        *latest.lock().unwrap() = f.clone();
+        let _ = tx.send(f);
+    }
+}
+
 fn run(
     s: &mut Session,
     sample: &[NeuronId],
+    mut live: Live,
     rx: &mpsc::Receiver<Control>,
     tx: &broadcast::Sender<Arc<str>>,
+    latest: &Mutex<Arc<str>>,
 ) -> anyhow::Result<()> {
     let sample_id: HashMap<(u16, u32), usize> = sample
         .iter()
@@ -186,14 +226,12 @@ fn run(
         .map(|(i, id)| ((id.population, id.index), i))
         .collect();
     let dt = s.net.dt_ms;
-    let (mut speed, mut playing) = (DEFAULT_SPEED, true);
-    let mut flash: Option<(f64, bool)> = None;
     // pacing: wall time since the anchor = model time since the anchor / speed
     let mut anchor = (Instant::now(), s.t_ms());
     let mut history: VecDeque<(Instant, f64)> = VecDeque::new();
     loop {
         loop {
-            let c = if playing {
+            let c = if live.playing {
                 match rx.try_recv() {
                     Ok(c) => c,
                     Err(TryRecvError::Empty) => break,
@@ -207,27 +245,29 @@ fn run(
                 }
             };
             match c {
-                Control::Play => playing = true,
-                Control::Pause => playing = false,
-                Control::Speed(v) => speed = v,
+                Control::Play => live.playing = true,
+                Control::Pause => live.playing = false,
+                Control::Speed(v) => live.speed = v,
                 Control::Reset => {
                     s.reset()?;
-                    flash = None;
+                    live.flash = None;
                 }
                 Control::Flash(bar) => {
                     let t = s.t_ms();
-                    flash = Some((t, s.flash(bar).outside_field));
+                    live.flash = Some((t, s.flash(bar).outside_field));
                 }
             }
             anchor = (Instant::now(), s.t_ms());
             history.clear();
+            live.achieved = live.speed;
+            live.publish(s, latest, tx); // every viewer sees the change, even while paused
         }
 
-        let steps = steps_per_frame(speed);
+        let steps = steps_per_frame(live.speed);
         let r = s.run(steps)?;
         let t = s.t_ms();
         let secs = steps as f64 * dt / 1000.0;
-        let rates: Vec<f64> = s
+        live.rates = s
             .net
             .pops
             .iter()
@@ -248,7 +288,7 @@ fn run(
             })
             .collect();
 
-        let target = anchor.0 + Duration::from_secs_f64((t - anchor.1) / 1000.0 / speed);
+        let target = anchor.0 + Duration::from_secs_f64((t - anchor.1) / 1000.0 / live.speed);
         let now = Instant::now();
         if target > now {
             std::thread::sleep(target - now);
@@ -260,17 +300,12 @@ fn run(
         while history.len() > 2 && now - history[1].0 >= Duration::from_secs(1) {
             history.pop_front();
         }
-        let achieved = match history.front() {
+        live.achieved = match history.front() {
             Some(&(w0, t0)) if history.len() >= 2 => (t - t0) / ((now - w0).as_secs_f64() * 1000.0),
-            _ => speed,
+            _ => live.speed,
         };
-        let frame = json!({
-            "type": "frame", "t_ms": ms(t), "rates_hz": rates, "spikes": spikes, "dropped": r.dropped_spikes,
-            "speed": {"requested": speed, "achieved": achieved},
-            "latencies_ms": s.latencies(),
-            "flash": flash.map(|(t, outside)| json!({"t_ms": ms(t), "outside_field": outside})),
-        });
-        let _ = tx.send(frame.to_string().into()); // no receivers: nobody is watching, keep running
+        *latest.lock().unwrap() = live.frame(s, &[], 0).into();
+        let _ = tx.send(live.frame(s, &spikes, r.dropped_spikes).into()); // no receivers: keep running
     }
 }
 

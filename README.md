@@ -67,12 +67,15 @@ sudo ufw allow from 192.168.1.0/24 to any port 8650 proto tcp
 ## Tests
 
 ```sh
-cargo test                         # fast suites; they also run on a software GPU (Mesa lavapipe)
-cargo test --release -- --ignored  # slow suites: network validation and the pathway scenarios
+cargo test                         # fast suites
+cargo test --release -- --ignored  # slow suites: network validation, pathway scenarios, 3D viewer
 ```
 
-- The viewer's smoke test drives headless Chrome or Chromium (`$CHROME`, or one on `PATH`). Without one it
-  prints "skipped: no Chrome".
+- The CI workflow runs the fast suites on a software GPU (Mesa lavapipe). It has not run yet: lavapipe
+  is untested.
+- The viewer's smoke tests drive headless Chrome or Chromium (`$CHROME`, or one on `PATH`). Without one they
+  print "skipped: no Chrome". The 3D one also needs the built anatomy and internet access (three.js comes
+  from a CDN).
 - The reference fixtures come from independent simulators (Brian2). `validation/` regenerates them; see
   [validation/README.md](validation/README.md).
 - Tools:

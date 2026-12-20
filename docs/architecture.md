@@ -24,16 +24,16 @@ anatomy/ ──► viewer/data/brain.json + brain.bin: 3D anatomy, regions for p
 All per-step work runs on the GPU as WGSL compute, once per time step (dt = 0.1 ms):
 
 1. **Neurons.** One dispatch per neuron model, covering every population of that model. Each neuron reads
-   and clears its input for this step from a ring buffer, integrates and, if it spikes, appends itself to
-   the spike list. LIF uses exact exponential integration; AdEx uses forward Euler with conductance
+   and clears its input for this step from a ring buffer and integrates. If it spikes, it appends itself to
+   the spike list, counts itself for its population and, if recorded, writes its spike to the recorder.
+   Probed neurons write their voltages. LIF uses exact exponential integration; AdEx uses forward Euler with conductance
    receptors (AMPA, NMDA with the Jahr–Stevens Mg²⁺ block, GABA-A and GABA-B). Poisson cells fire with
    probability 1 − exp(−rate·dt).
 2. **Size the delivery.** One thread turns the spike count into the size of the next dispatch, so it stays
    on the GPU (indirect dispatch).
 3. **Deliver.** Each spike's synapse row (compressed, 8 bytes a synapse) adds its weight to the target's
    ring-buffer slot at (now + delay).
-4. **End of step.** Per-population spike counts, the spikes of recorded neurons and probed voltages are
-   written to the recorder.
+4. **End of step.** The step counter advances and the spike list is emptied.
 
 Up to 1,000 steps go into one GPU submission, and the results are read back once at the end. The readback
 blocks the engine thread, a deliberate shortcut (spec §8 says asynchronous). A model with a retina is
@@ -81,13 +81,16 @@ The rustdoc of `brain_server::protocol` has the details.
   - the sampled neurons (at most 3,000, with visual-field positions);
   - every provenance entry;
   - the scenarios and conditions, with unbuilt ones marked unavailable;
-  - the latency definition, and the windows with their sources.
+  - the latency definition, and the windows with their sources, statuses and notes.
 - **`frame`**, once per batch (about 20 a second), carries:
-  - model time;
+  - model time, and whether the engine is playing;
   - the rate of every population over the batch;
   - sampled spikes as `[sample id, t_ms]`;
   - requested and achieved speed;
   - latencies since the latest flash, and that flash.
+
+  A frame without spikes also follows `hello` and every control. So a viewer that connects while the
+  engine is paused, or another viewer's pause, still shows the right time and state.
 - **`error`**: a rejected control, or the engine failing.
 
 **Controls:** `play`, `pause`, `speed` (1e-4 to 1), `reset` and `flash` (a bar's position, size,

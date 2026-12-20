@@ -80,3 +80,11 @@ rule = { kind = "fixed_indegree", k = 20 }
 retinotopic = { sigma_deg = 1.0 }
 weight = { mean = 8.0, sd = 0.0 }
 delay_ms = { mean = 3.0, sd = 0.0 }
+
+[[latency_window]]
+population = "lgn_relay"
+lo_ms = 20.0
+hi_ms = 60.0
+source = "test fixture"
+status = "assumption"
+note = "test window"

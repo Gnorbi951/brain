@@ -10,7 +10,7 @@ use anyhow::Context;
 use axum::Router;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Request, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -41,6 +41,7 @@ struct Shared {
     controls: Mutex<Option<mpsc::Sender<Control>>>,
     frames: broadcast::Sender<Arc<str>>,
     hello: Arc<str>,
+    latest: Arc<Mutex<Arc<str>>>,
     /// Changes (closes) when `serve` stops, which ends every client.
     stopped: watch::Receiver<()>,
 }
@@ -81,6 +82,7 @@ pub async fn serve(cfg: Config, listener: tokio::net::TcpListener) -> anyhow::Re
         controls: Mutex::new(Some(engine.controls)),
         frames: engine.frames,
         hello: engine.hello,
+        latest: engine.latest,
         stopped,
     });
     let _guard = StopGuard(shared.clone());
@@ -121,23 +123,35 @@ async fn check_token(State(token): State<Option<Arc<str>>>, req: Request, next: 
     next.run(req).await
 }
 
-async fn ws(upgrade: WebSocketUpgrade, State(shared): State<Arc<Shared>>) -> Response {
+async fn ws(
+    upgrade: WebSocketUpgrade,
+    headers: HeaderMap,
+    State(shared): State<Arc<Shared>>,
+) -> Response {
+    // Browsers let any page open a WebSocket to any server, and send its origin: only this server's own page
+    // may drive the engine. Clients that are not browsers send no Origin.
+    let header = |name| headers.get(name).and_then(|v| v.to_str().ok());
+    if let Some(origin) = header(header::ORIGIN)
+        && origin.split_once("://").map(|(_, host)| host) != header(header::HOST)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     upgrade
         .max_message_size(MAX_MESSAGE)
         .max_frame_size(MAX_MESSAGE)
         .on_upgrade(move |socket| client(socket, shared))
 }
 
-/// One viewer: `hello`, then every frame; a client that falls behind skips to the newest frames.
+/// One viewer: `hello`, the current state, then every frame; a client that falls behind skips to the newest.
 async fn client(mut socket: WebSocket, shared: Arc<Shared>) {
+    // subscribe before reading the state, so a change in between still arrives as a frame
     let mut frames = shared.frames.subscribe();
+    let latest = shared.latest.lock().unwrap().clone();
     let mut stopped = shared.stopped.clone();
-    if socket
-        .send(Message::Text((*shared.hello).into()))
-        .await
-        .is_err()
-    {
-        return;
+    for text in [&shared.hello, &latest] {
+        if socket.send(Message::Text((**text).into())).await.is_err() {
+            return;
+        }
     }
     loop {
         tokio::select! {
